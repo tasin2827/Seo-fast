@@ -124,7 +124,8 @@ object SeoFastJsScripts {
                         var onclk = (lk.getAttribute('onclick') || '').toLowerCase();
                         var lhref = (lk.getAttribute('href') || '').toLowerCase();
                         if (!lText) continue;
-                        if (/^(жалоб|скрыть|report|hide|\?|!|x)$/i.test(lText)) continue;
+                        if (/^(жалоб|скрыть|report|hide|vip|premium|new|\?|!|x)$/i.test(lText)) continue;
+                        if (/балл|бонус|руб\.?|сек\.?|^\[?\d+\]?$/i.test(lText) && lText.length < 24) continue;
                         if (onclk.indexOf('zhalob') !== -1 || onclk.indexOf('hide') !== -1 || lhref.indexOf('zhalob') !== -1) continue;
                         chosenLink = lk;
                         break;
@@ -162,22 +163,25 @@ object SeoFastJsScripts {
     const val DETECT_AND_CLICK_CIRCLE_JS = """
         (function(shouldClick) {
             try {
-                var box = null;
+                // Locate the deepest/smallest element containing the 'Кликните по кружочку...' magenta bar
+                var barEl = null;
+                var bestArea = 1e12;
                 var all = document.querySelectorAll('div, span, p, td, b, strong');
                 for (var i = 0; i < all.length; i++) {
                     var el = all[i];
                     var txt = (el.innerText || '').trim();
-                    if (txt.length > 0 && txt.length < 180 && (/кружоч/i.test(txt) || /click\s+the\s+circle/i.test(txt))) {
+                    if (txt.length > 0 && txt.length < 140 && (/кружоч/i.test(txt) || /click\s+the\s+circle/i.test(txt))) {
                         var rect = el.getBoundingClientRect();
-                        if (rect.width > 40 && rect.height > 12) {
-                            box = el.closest('tr, div.work_serf, div[id], td, form') || el.parentElement || el;
-                            break;
+                        var area = rect.width * rect.height;
+                        if (rect.width > 40 && rect.height > 12 && area < bestArea) {
+                            bestArea = area;
+                            barEl = el;
                         }
                     }
                 }
 
                 // Fallback: look for magenta header bar if text node is split
-                if (!box) {
+                if (!barEl) {
                     for (var j = 0; j < all.length; j++) {
                         var st = window.getComputedStyle(all[j]);
                         var bg = st.backgroundColor || '';
@@ -186,7 +190,7 @@ object SeoFastJsScripts {
                             if (nums && nums.length >= 3) {
                                 var r = parseInt(nums[0], 10), g = parseInt(nums[1], 10), b = parseInt(nums[2], 10);
                                 if (r > 130 && b > 100 && g < 90 && all[j].getBoundingClientRect().width > 100) {
-                                    box = all[j].parentElement || all[j];
+                                    barEl = all[j];
                                     break;
                                 }
                             }
@@ -194,19 +198,26 @@ object SeoFastJsScripts {
                     }
                 }
 
-                if (!box) return JSON.stringify({ found: false });
+                if (!barEl) return JSON.stringify({ found: false });
 
-                var boxRect = box.getBoundingClientRect();
+                var barRect = barEl.getBoundingClientRect();
+                var box = barEl.parentElement || barEl;
+                if (box.getBoundingClientRect().height < barRect.height + 24 && box.parentElement) {
+                    box = box.parentElement;
+                }
                 var items = box.querySelectorAll('a, div, span, img, svg, button');
                 var best = null;
                 var bestScore = -1;
 
                 for (var k = 0; k < items.length; k++) {
                     var c = items[k];
+                    if (c === barEl || c.contains(barEl)) continue;
                     var cr = c.getBoundingClientRect();
-                    if (cr.width < 12 || cr.width > 60 || cr.height < 12 || cr.height > 60) continue;
+                    if (cr.width < 12 || cr.width > 64 || cr.height < 12 || cr.height > 64) continue;
                     if (Math.abs(cr.width - cr.height) > 10) continue;
-                    if (cr.top < boxRect.top - 5 || cr.bottom > boxRect.bottom + 80) continue;
+                    // Must sit horizontally within the magenta verification box and below the magenta header
+                    if (cr.left < barRect.left - 12 || cr.right > barRect.right + 12) continue;
+                    if (cr.top < barRect.bottom - 6 || cr.bottom > barRect.bottom + 140) continue;
 
                     var cst = window.getComputedStyle(c);
                     if (cst.display === 'none' || cst.visibility === 'hidden' || parseFloat(cst.opacity) === 0) continue;
@@ -220,7 +231,14 @@ object SeoFastJsScripts {
                     if (br.indexOf('%') !== -1 || (parseFloat(br) >= cr.width * 0.35)) score += 3;
                     if (tag === 'svg' || tag === 'img') score += 2;
                     if (hasAction) score += 2;
-                    if (bgc !== 'rgba(0, 0, 0, 0)' && bgc !== 'transparent') score += 2;
+                    if (bgc.indexOf('rgb') !== -1 && bgc !== 'rgba(0, 0, 0, 0)') {
+                        score += 2;
+                        var cNums = bgc.match(/\d+/g);
+                        if (cNums && cNums.length >= 3) {
+                            var crCol = parseInt(cNums[0], 10), cgCol = parseInt(cNums[1], 10), cbCol = parseInt(cNums[2], 10);
+                            if (crCol > 100 && cbCol > 100 && cgCol < 110) score += 6; // Purple/magenta circle boost
+                        }
+                    }
 
                     if (score > bestScore) {
                         bestScore = score;
@@ -235,7 +253,12 @@ object SeoFastJsScripts {
                 var cy = brRect.top + brRect.height / 2.0;
 
                 if (shouldClick) {
-                    best.click();
+                    var clickTarget = best.closest('a, button, [onclick]') || best;
+                    if (typeof clickTarget.click === 'function') {
+                        clickTarget.click();
+                    } else {
+                        clickTarget.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
+                    }
                 }
 
                 return JSON.stringify({
@@ -314,17 +337,18 @@ object SeoFastJsScripts {
     """
 
     /**
-     * STATE 4 Ad Skipper: detects skip button via getBoundingClientRect() (never offsetParent!).
+     * STATE 4 Ad Skipper: detects YouTube player skip button via getBoundingClientRect() (never offsetParent!),
+     * strictly BELOW 115px so it NEVER clicks SEO-FAST's own top-right 'Пропустить' (skip task) button!
      */
     const val AD_SKIPPER_JS = """
         (function() {
             try {
-                var selectors = '.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern, button[class*="skip"]';
+                var selectors = '.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern';
                 var list = document.querySelectorAll(selectors);
                 for (var i = 0; i < list.length; i++) {
                     var el = list[i];
                     var r = el.getBoundingClientRect();
-                    if (r.width > 10 && r.height > 10) {
+                    if (r.width > 10 && r.height > 10 && r.top >= 115) {
                         el.click();
                         return JSON.stringify({ skipped: true, cx: r.left + r.width / 2.0, cy: r.top + r.height / 2.0 });
                     }
@@ -332,13 +356,12 @@ object SeoFastJsScripts {
                 var btns = document.querySelectorAll('button, a, div[role="button"]');
                 for (var j = 0; j < btns.length; j++) {
                     var b = btns[j];
+                    var br = b.getBoundingClientRect();
+                    if (br.width <= 10 || br.height <= 10 || br.top < 115) continue;
                     var txt = (b.innerText || '').trim();
                     if (/^(skip|skip ad|skip ads|пропустить)$/i.test(txt)) {
-                        var br = b.getBoundingClientRect();
-                        if (br.width > 10 && br.height > 10) {
-                            b.click();
-                            return JSON.stringify({ skipped: true, cx: br.left + br.width / 2.0, cy: br.top + br.height / 2.0 });
-                        }
+                        b.click();
+                        return JSON.stringify({ skipped: true, cx: br.left + br.width / 2.0, cy: br.top + br.height / 2.0 });
                     }
                 }
                 return JSON.stringify({ skipped: false });
@@ -381,7 +404,12 @@ object SeoFastJsScripts {
 
                 if (best) {
                     var r = best.getBoundingClientRect();
-                    best.click();
+                    var confirmTarget = best.closest('a, button, [onclick]') || best;
+                    if (typeof confirmTarget.click === 'function') {
+                        confirmTarget.click();
+                    } else {
+                        confirmTarget.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
+                    }
                     return JSON.stringify({
                         clicked: true,
                         cx: r.left + r.width / 2.0,

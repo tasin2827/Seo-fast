@@ -506,7 +506,7 @@ class SeoFastYouTubeEngine(
         // STATE 5: Click Top Verification Bar ('Смотреть следующее видео') ONCE ONLY -> Tab 1 -> Refresh
         _state.value = _state.value.copy(phaseLabel = "CONFIRMING")
         var confirmed = false
-        for (waitStep in 1..8) {
+        for (waitStep in 1..24) {
             waitWhilePaused()
             if (!shouldKeepRunning()) return
             val confRaw = webViewManager.evalJs(WebTab.YT_VIEWER, SeoFastJsScripts.CLICK_TOP_NEXT_VIDEO_BAR_JS)
@@ -532,8 +532,13 @@ class SeoFastYouTubeEngine(
         webViewManager.clearYtViewer()
 
         val afterRaw = webViewManager.evalJs(WebTab.YT_MAIN, SeoFastJsScripts.SCRAPE_BALANCE_JS)
-        statsRepository.recordYoutubeCompleted(afterRaw.ifBlank { null })
-        statsRepository.appendLog("[YT] Task credited! Refreshing seo-fast.ru/work_youtube...")
+        if (confirmed) {
+            statsRepository.recordYoutubeCompleted(afterRaw.ifBlank { null })
+            statsRepository.appendLog("[YT] Task credited! Refreshing seo-fast.ru/work_youtube...")
+        } else {
+            statsRepository.updateScrapedBalance(afterRaw.ifBlank { null })
+            statsRepository.appendLog("[YT] Task not confirmed; refreshing seo-fast.ru/work_youtube...")
+        }
 
         webViewManager.reload(WebTab.YT_MAIN, clearCacheFirst = false)
         for (r in 1..20) {
