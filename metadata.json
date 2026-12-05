@@ -1,0 +1,6 @@
+{
+  "name": "SF AutoPro",
+  "description": "Android automation suite for seo-fast.ru YouTube tasks with local proxy bridge, 24/7 background foreground execution, captcha alarm, and subscription management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

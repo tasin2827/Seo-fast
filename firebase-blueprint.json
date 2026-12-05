@@ -1,0 +1,172 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authenticated SF AutoPro account locked to a single hardware device with subscription metadata.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "boundDeviceId": { "type": "string" },
+        "activeDeviceId": { "type": "string" },
+        "activeSessionToken": { "type": "string" },
+        "planType": { "type": "string" },
+        "hasUsedTrial": { "type": "boolean" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "lastActivatedCode": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "email",
+        "boundDeviceId",
+        "activeDeviceId",
+        "activeSessionToken",
+        "planType",
+        "hasUsedTrial",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TrialDevice": {
+      "title": "TrialDevice",
+      "description": "Permanent hardware lock record enforcing one 30-minute free trial per physical device.",
+      "type": "object",
+      "properties": {
+        "deviceId": { "type": "string" },
+        "uid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["deviceId", "uid", "createdAt"]
+    },
+    "SubscriptionPackage": {
+      "title": "SubscriptionPackage",
+      "description": "Live subscription package catalog managed from Firebase Console.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "price": { "type": "number" },
+        "durationDays": { "type": "integer" },
+        "usdRate": { "type": "number" },
+        "active": { "type": "boolean" },
+        "sortOrder": { "type": "integer" }
+      },
+      "required": ["name", "price", "durationDays"]
+    },
+    "ActivationCode": {
+      "title": "ActivationCode",
+      "description": "Single-lookup secret activation code document.",
+      "type": "object",
+      "properties": {
+        "active": { "type": "boolean" },
+        "maxUses": { "type": "integer" },
+        "usedCount": { "type": "integer" },
+        "targetPackage": { "type": "string" },
+        "durationDays": { "type": "integer" },
+        "lastUsedBy": { "type": "string" },
+        "lastUsedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["active", "maxUses", "usedCount"]
+    },
+    "PaymentRequest": {
+      "title": "PaymentRequest",
+      "description": "User payment submission for Nagad, bKash, or Binance Pay with optional compressed screenshot Base64.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "packageId": { "type": "string" },
+        "packageName": { "type": "string" },
+        "durationDays": { "type": "integer" },
+        "amountBdt": { "type": "number" },
+        "amountUsd": { "type": "number" },
+        "method": { "type": "string", "enum": ["nagad", "bkash", "binance"] },
+        "senderNumber": { "type": "string" },
+        "trxId": { "type": "string" },
+        "senderBinanceId": { "type": "string" },
+        "screenshotBase64": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "email",
+        "packageId",
+        "packageName",
+        "durationDays",
+        "amountBdt",
+        "amountUsd",
+        "method",
+        "status",
+        "createdAt"
+      ]
+    },
+    "UsedTrxId": {
+      "title": "UsedTrxId",
+      "description": "Immutable uniqueness registry for Nagad/bKash transaction IDs.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "trxId": { "type": "string" },
+        "method": { "type": "string", "enum": ["nagad", "bkash"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "trxId", "method", "createdAt"]
+    },
+    "DailyStat": {
+      "title": "DailyStat",
+      "description": "Per-user daily automation statistics document.",
+      "type": "object",
+      "properties": {
+        "dateKey": { "type": "string" },
+        "ytCompleted": { "type": "integer" },
+        "surfCompleted": { "type": "integer" },
+        "captchaHits": { "type": "integer" },
+        "activeSeconds": { "type": "integer" },
+        "lastBalance": { "type": "string" },
+        "earningsRub": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["dateKey", "ytCompleted", "surfCompleted", "captchaHits", "activeSeconds", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Per-user device lock and subscription state."
+    },
+    "/users/{userId}/daily_stats/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyStat" },
+      "description": "Per-user daily automation metrics."
+    },
+    "/trial_devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/TrialDevice" },
+      "description": "Permanent hardware ID trial registry."
+    },
+    "/packages/{packageId}": {
+      "schema": { "$ref": "#/entities/SubscriptionPackage" },
+      "description": "Primary dynamic subscription packages."
+    },
+    "/plans/{planId}": {
+      "schema": { "$ref": "#/entities/SubscriptionPackage" },
+      "description": "Fallback subscription plans collection."
+    },
+    "/app_config/{docId}": {
+      "schema": { "$ref": "#/entities/SubscriptionPackage" },
+      "description": "Optional app configuration document (e.g., packages)."
+    },
+    "/activation_codes/{codeId}": {
+      "schema": { "$ref": "#/entities/ActivationCode" },
+      "description": "Single-lookup secret activation codes."
+    },
+    "/payment_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/PaymentRequest" },
+      "description": "User-submitted payment requests."
+    },
+    "/used_trx_ids/{trxId}": {
+      "schema": { "$ref": "#/entities/UsedTrxId" },
+      "description": "Global uniqueness lock for Nagad/bKash TrxIDs."
+    }
+  }
+}

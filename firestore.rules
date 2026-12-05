@@ -1,0 +1,277 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidCodeId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTrxId(id) {
+      return id is string && id.size() >= 4 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUser(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+             data.boundDeviceId is string && data.boundDeviceId.size() <= 128 &&
+             data.activeDeviceId is string && data.activeDeviceId.size() <= 128 &&
+             data.activeSessionToken is string && data.activeSessionToken.size() <= 128 &&
+             data.planType is string && data.planType.size() >= 1 && data.planType.size() <= 64 &&
+             data.hasUsedTrial is bool &&
+             (!('expiresAt' in data) || data.expiresAt == null || data.expiresAt is timestamp) &&
+             (!('lastActivatedCode' in data) || (data.lastActivatedCode is string && data.lastActivatedCode.size() <= 64)) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidTrialDevice(data) {
+      return data.deviceId is string && data.deviceId.size() >= 16 && data.deviceId.size() <= 128 &&
+             data.uid is string && data.uid == request.auth.uid &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidPaymentRequest(data) {
+      return data.uid is string && data.uid == request.auth.uid &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+             data.packageId is string && data.packageId.size() >= 1 && data.packageId.size() <= 64 &&
+             data.packageName is string && data.packageName.size() >= 1 && data.packageName.size() <= 80 &&
+             data.durationDays is int && data.durationDays >= 1 && data.durationDays <= 366 &&
+             (data.amountBdt is int || data.amountBdt is float) && data.amountBdt > 0 &&
+             (data.amountUsd is int || data.amountUsd is float) && data.amountUsd > 0 &&
+             data.method in ['nagad', 'bkash', 'binance'] &&
+             data.status == 'pending' &&
+             (!('senderNumber' in data) || (data.senderNumber is string && data.senderNumber.size() <= 40)) &&
+             (!('trxId' in data) || (data.trxId is string && data.trxId.size() <= 128)) &&
+             (!('senderBinanceId' in data) || (data.senderBinanceId is string && data.senderBinanceId.size() <= 80)) &&
+             (!('screenshotBase64' in data) || (data.screenshotBase64 is string && data.screenshotBase64.size() <= 250000)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             ((data.method == 'binance' && ('senderBinanceId' in data) && data.senderBinanceId.size() >= 3) ||
+              (data.method in ['nagad', 'bkash'] && ('senderNumber' in data) && data.senderNumber.size() >= 6 &&
+               ('trxId' in data) && isValidTrxId(data.trxId)));
+    }
+
+    function isValidDailyStat(data) {
+      return data.dateKey is string && data.dateKey.size() == 10 &&
+             data.ytCompleted is int && data.ytCompleted >= 0 &&
+             data.surfCompleted is int && data.surfCompleted >= 0 &&
+             data.captchaHits is int && data.captchaHits >= 0 &&
+             data.activeSeconds is int && data.activeSeconds >= 0 &&
+             (!('lastBalance' in data) || (data.lastBalance is string && data.lastBalance.size() <= 40)) &&
+             (!('earningsRub' in data) || ((data.earningsRub is int || data.earningsRub is float) && data.earningsRub >= 0)) &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // Users collection: strict single-device binding + atomic trial/code redemption
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().uid == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'uid', 'email', 'boundDeviceId', 'activeDeviceId',
+                         'activeSessionToken', 'planType', 'hasUsedTrial',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'uid', 'email', 'boundDeviceId', 'activeDeviceId',
+                         'activeSessionToken', 'planType', 'hasUsedTrial',
+                         'expiresAt', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().planType == 'none' &&
+                       incoming().hasUsedTrial == false &&
+                       (!('expiresAt' in incoming()) || incoming().expiresAt == null) &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt <= request.time &&
+                       isValidUser(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUser(incoming()) &&
+                       incoming().uid == existing().uid &&
+                       incoming().email == existing().email &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt <= request.time && (
+                         // Action 1: Refresh active session on login (locks boundDeviceId once set)
+                         (
+                           ((existing().boundDeviceId == '' && incoming().boundDeviceId.size() >= 16) ||
+                            incoming().boundDeviceId == existing().boundDeviceId) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'boundDeviceId', 'activeDeviceId', 'activeSessionToken', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 2: 30-Minute Free Trial (atomic with trial_devices/{boundDeviceId})
+                         (
+                           existing().hasUsedTrial == false &&
+                           incoming().hasUsedTrial == true &&
+                           incoming().planType == 'trial' &&
+                           incoming().boundDeviceId == existing().boundDeviceId &&
+                           incoming().boundDeviceId.size() >= 16 &&
+                           incoming().expiresAt is timestamp &&
+                           incoming().expiresAt > request.time &&
+                           incoming().expiresAt <= request.time + duration.value(35, 'm') &&
+                           existsAfter(/databases/$(database)/documents/trial_devices/$(existing().boundDeviceId)) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'hasUsedTrial', 'planType', 'expiresAt', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 3: Activation Code Redemption (atomic with activation_codes/{code})
+                         (
+                           ('lastActivatedCode' in incoming()) &&
+                           isValidCodeId(incoming().lastActivatedCode) &&
+                           incoming().boundDeviceId == existing().boundDeviceId &&
+                           incoming().hasUsedTrial == existing().hasUsedTrial &&
+                           incoming().planType != 'none' &&
+                           incoming().expiresAt is timestamp &&
+                           incoming().expiresAt > request.time &&
+                           incoming().expiresAt <= request.time + duration.value(366, 'd') &&
+                           get(/databases/$(database)/documents/activation_codes/$(incoming().lastActivatedCode)).data.active == true &&
+                           getAfter(/databases/$(database)/documents/activation_codes/$(incoming().lastActivatedCode)).data.usedCount ==
+                             get(/databases/$(database)/documents/activation_codes/$(incoming().lastActivatedCode)).data.usedCount + 1 &&
+                           getAfter(/databases/$(database)/documents/activation_codes/$(incoming().lastActivatedCode)).data.usedCount <=
+                             get(/databases/$(database)/documents/activation_codes/$(incoming().lastActivatedCode)).data.maxUses &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'planType', 'expiresAt', 'lastActivatedCode', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if false;
+
+      match /daily_stats/{dateKey} {
+        allow get, list: if isSignedIn() && request.auth.uid == userId;
+        allow create, update: if isSignedIn() &&
+                                 request.auth.uid == userId &&
+                                 isValidId(dateKey) &&
+                                 incoming().dateKey == dateKey &&
+                                 incoming().keys().hasAll([
+                                   'dateKey', 'ytCompleted', 'surfCompleted',
+                                   'captchaHits', 'activeSeconds', 'updatedAt'
+                                 ]) &&
+                                 incoming().keys().hasOnly([
+                                   'dateKey', 'ytCompleted', 'surfCompleted',
+                                   'captchaHits', 'activeSeconds', 'lastBalance',
+                                   'earningsRub', 'updatedAt'
+                                 ]) &&
+                                 isValidDailyStat(incoming());
+        allow delete: if false;
+      }
+    }
+
+    // Hardware trial lock: 1 device = 1 trial ever
+    match /trial_devices/{deviceId} {
+      allow get: if isSignedIn() && isValidId(deviceId);
+      allow list: if false;
+      allow create: if isSignedIn() &&
+                       isValidId(deviceId) &&
+                       !exists(/databases/$(database)/documents/trial_devices/$(deviceId)) &&
+                       incoming().deviceId == deviceId &&
+                       incoming().keys().hasAll(['deviceId', 'uid', 'createdAt']) &&
+                       incoming().keys().hasOnly(['deviceId', 'uid', 'createdAt']) &&
+                       isValidTrialDevice(incoming());
+      allow update, delete: if false;
+    }
+
+    // Subscription packages (read-only for authenticated users, managed in Firebase Console)
+    match /packages/{packageId} {
+      allow get: if isSignedIn() && isValidId(packageId);
+      allow list: if isSignedIn();
+      allow write: if false;
+    }
+
+    match /plans/{planId} {
+      allow get: if isSignedIn() && isValidId(planId);
+      allow list: if isSignedIn();
+      allow write: if false;
+    }
+
+    match /app_config/{docId} {
+      allow get: if isSignedIn() && isValidId(docId);
+      allow list: if false;
+      allow write: if false;
+    }
+
+    // Secret activation codes: allow list is strictly FALSE (single-doc lookup only)
+    match /activation_codes/{codeId} {
+      allow get: if isSignedIn() && isValidCodeId(codeId);
+      allow list: if false;
+      allow create, delete: if false;
+      allow update: if isSignedIn() &&
+                       isValidCodeId(codeId) &&
+                       existing().active == true &&
+                       existing().usedCount is int &&
+                       existing().maxUses is int &&
+                       existing().usedCount < existing().maxUses &&
+                       incoming().usedCount == existing().usedCount + 1 &&
+                       incoming().lastUsedBy == request.auth.uid &&
+                       incoming().lastUsedAt is timestamp &&
+                       incoming().lastUsedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'usedCount', 'lastUsedBy', 'lastUsedAt'
+                       ]);
+    }
+
+    // Payment requests: owner-scoped read/list, pending-only create
+    match /payment_requests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && existing().uid == request.auth.uid;
+      allow list: if isSignedIn() && existing().uid == request.auth.uid;
+      allow create: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       incoming().uid == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'uid', 'email', 'packageId', 'packageName', 'durationDays',
+                         'amountBdt', 'amountUsd', 'method', 'status', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'uid', 'email', 'packageId', 'packageName', 'durationDays',
+                         'amountBdt', 'amountUsd', 'method', 'senderNumber', 'trxId',
+                         'senderBinanceId', 'screenshotBase64', 'status', 'createdAt'
+                       ]) &&
+                       isValidPaymentRequest(incoming()) &&
+                       (incoming().method == 'binance' ||
+                        existsAfter(/databases/$(database)/documents/used_trx_ids/$(incoming().trxId)));
+      allow update, delete: if false;
+    }
+
+    // Global TrxID uniqueness registry
+    match /used_trx_ids/{trxId} {
+      allow get: if isSignedIn() && isValidTrxId(trxId);
+      allow list: if false;
+      allow create: if isSignedIn() &&
+                       isValidTrxId(trxId) &&
+                       !exists(/databases/$(database)/documents/used_trx_ids/$(trxId)) &&
+                       incoming().uid == request.auth.uid &&
+                       incoming().trxId == trxId &&
+                       incoming().method in ['nagad', 'bkash'] &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().keys().hasAll(['uid', 'trxId', 'method', 'createdAt']) &&
+                       incoming().keys().hasOnly(['uid', 'trxId', 'method', 'createdAt']);
+      allow update, delete: if false;
+    }
+  }
+}

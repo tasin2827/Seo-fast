@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sf_firebase_api_key" translatable="false">AIzaSyB7ZS1X8ccKknv2mxOlKqvPQ0LgIhgDOwE</string>
+    <string name="sf_firebase_project_id" translatable="false">seo-fast-7afa7</string>
+    <string name="sf_firebase_storage_bucket" translatable="false">seo-fast-7afa7.firebasestorage.app</string>
+    <string name="sf_firebase_messaging_sender_id" translatable="false">378899786510</string>
+    <string name="sf_firebase_app_id" translatable="false">1:378899786510:web:f734ea4a7e57118f0f455f</string>
+</resources>
