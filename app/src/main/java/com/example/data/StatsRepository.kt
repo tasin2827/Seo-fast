@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -39,6 +41,7 @@ fun todayDateKey(): String {
 class StatsRepository(private val context: Context) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val statsMutex = Mutex()
     private val auth = AppConfig.firebaseAuth(context)
     private val db = AppConfig.firestore(context)
 
@@ -61,7 +64,7 @@ class StatsRepository(private val context: Context) {
 
     private var initialBalanceNumeric: Double? = null
 
-    suspend fun loadTodayStats() {
+    suspend fun loadTodayStats() = statsMutex.withLock {
         val today = todayDateKey()
         val prefs = context.sfDataStore.data.first()
         val storedDate = prefs[KEY_DATE]
@@ -115,67 +118,75 @@ class StatsRepository(private val context: Context) {
 
     fun recordYoutubeCompleted(scrapedBalanceText: String?) {
         scope.launch {
-            ensureTodayRollover()
-            val cur = _dailyStats.value
-            val updatedBalance = scrapedBalanceText?.takeIf { it.isNotBlank() } ?: cur.lastBalance
-            val parsedBalance = parseNumericBalance(updatedBalance)
-            var nextEarnings = cur.earningsRub
-            if (parsedBalance != null) {
-                val base = initialBalanceNumeric
-                if (base == null) {
-                    initialBalanceNumeric = parsedBalance
-                } else if (parsedBalance > base) {
-                    nextEarnings = (parsedBalance - base).coerceAtLeast(cur.earningsRub)
+            statsMutex.withLock {
+                ensureTodayRollover()
+                val cur = _dailyStats.value
+                val updatedBalance = scrapedBalanceText?.takeIf { it.isNotBlank() } ?: cur.lastBalance
+                val parsedBalance = parseNumericBalance(updatedBalance)
+                var nextEarnings = cur.earningsRub
+                if (parsedBalance != null) {
+                    val base = initialBalanceNumeric
+                    if (base == null) {
+                        initialBalanceNumeric = parsedBalance
+                    } else if (parsedBalance > base) {
+                        nextEarnings = (parsedBalance - base).coerceAtLeast(cur.earningsRub)
+                    }
                 }
+                val next = cur.copy(
+                    ytCompleted = cur.ytCompleted + 1,
+                    lastBalance = updatedBalance,
+                    earningsRub = nextEarnings
+                )
+                persistStats(next)
             }
-            val next = cur.copy(
-                ytCompleted = cur.ytCompleted + 1,
-                lastBalance = updatedBalance,
-                earningsRub = nextEarnings
-            )
-            persistStats(next)
         }
     }
 
     fun updateScrapedBalance(scrapedBalanceText: String?) {
         if (scrapedBalanceText.isNullOrBlank()) return
         scope.launch {
-            ensureTodayRollover()
-            val cur = _dailyStats.value
-            val parsedBalance = parseNumericBalance(scrapedBalanceText)
-            var nextEarnings = cur.earningsRub
-            if (parsedBalance != null) {
-                val base = initialBalanceNumeric
-                if (base == null) {
-                    initialBalanceNumeric = parsedBalance
-                } else if (parsedBalance > base) {
-                    nextEarnings = (parsedBalance - base).coerceAtLeast(cur.earningsRub)
+            statsMutex.withLock {
+                ensureTodayRollover()
+                val cur = _dailyStats.value
+                val parsedBalance = parseNumericBalance(scrapedBalanceText)
+                var nextEarnings = cur.earningsRub
+                if (parsedBalance != null) {
+                    val base = initialBalanceNumeric
+                    if (base == null) {
+                        initialBalanceNumeric = parsedBalance
+                    } else if (parsedBalance > base) {
+                        nextEarnings = (parsedBalance - base).coerceAtLeast(cur.earningsRub)
+                    }
                 }
+                val next = cur.copy(
+                    lastBalance = scrapedBalanceText,
+                    earningsRub = nextEarnings
+                )
+                persistStats(next)
             }
-            val next = cur.copy(
-                lastBalance = scrapedBalanceText,
-                earningsRub = nextEarnings
-            )
-            persistStats(next)
         }
     }
 
     fun recordCaptchaHit() {
         scope.launch {
-            ensureTodayRollover()
-            val cur = _dailyStats.value
-            persistStats(cur.copy(captchaHits = cur.captchaHits + 1))
+            statsMutex.withLock {
+                ensureTodayRollover()
+                val cur = _dailyStats.value
+                persistStats(cur.copy(captchaHits = cur.captchaHits + 1))
+            }
         }
     }
 
     fun incrementActiveSecond() {
         scope.launch {
-            ensureTodayRollover()
-            val cur = _dailyStats.value
-            val next = cur.copy(activeSeconds = cur.activeSeconds + 1L)
-            _dailyStats.value = next
-            if (next.activeSeconds % 15L == 0L) {
-                persistStats(next)
+            statsMutex.withLock {
+                ensureTodayRollover()
+                val cur = _dailyStats.value
+                val next = cur.copy(activeSeconds = cur.activeSeconds + 1L)
+                _dailyStats.value = next
+                if (next.activeSeconds % 15L == 0L) {
+                    persistStats(next)
+                }
             }
         }
     }

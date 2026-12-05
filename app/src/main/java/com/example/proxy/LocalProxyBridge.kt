@@ -469,23 +469,28 @@ class LocalProxyBridge {
 
     private fun spliceBidirectional(a: Socket, b: Socket) {
         val bridgeScope = scope ?: return
-        val job1 = bridgeScope.launch { copyRawStream(a.getInputStream(), b.getOutputStream()) }
-        val job2 = bridgeScope.launch { copyRawStream(b.getInputStream(), a.getOutputStream()) }
-        while (!job1.isCompleted && !job2.isCompleted && running.get()) {
+        val job1 = bridgeScope.launch { copyRawStream(a, b) }
+        val job2 = bridgeScope.launch { copyRawStream(b, a) }
+        while ((!job1.isCompleted || !job2.isCompleted) && running.get()) {
             Thread.sleep(50)
         }
         job1.cancel()
         job2.cancel()
     }
 
-    private fun copyRawStream(inp: InputStream, out: OutputStream) {
+    private fun copyRawStream(src: Socket, dst: Socket) {
         val buffer = ByteArray(16_384)
         try {
+            val inp = src.getInputStream()
+            val out = dst.getOutputStream()
             while (running.get()) {
                 val read = inp.read(buffer)
                 if (read == -1) break
                 out.write(buffer, 0, read)
                 out.flush()
+            }
+            if (dst !is SSLSocket) {
+                runCatching { dst.shutdownOutput() }
             }
         } catch (_: Throwable) {
         }

@@ -55,7 +55,10 @@ class AutomationForegroundService : Service() {
             val intent = Intent(context, AutomationForegroundService::class.java).apply {
                 action = ACTION_STOP
             }
-            context.startService(intent)
+            runCatching { context.startService(intent) }.onFailure {
+                ServiceLocator.youtubeEngine.stop("Stopped by user.")
+                runCatching { context.stopService(intent) }
+            }
         }
 
         fun notifyActivityBackground(context: Context) {
@@ -92,7 +95,7 @@ class AutomationForegroundService : Service() {
                 promoteToForeground()
                 acquireLocks()
                 ServiceLocator.youtubeEngine.start(hours) {
-                    stopSelfSafely()
+                    serviceScope.launch { stopSelfSafely() }
                 }
                 startNotificationUpdates()
             }

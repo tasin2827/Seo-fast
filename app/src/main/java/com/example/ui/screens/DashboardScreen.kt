@@ -85,7 +85,7 @@ fun DashboardScreen(
     } else 0f
     val watchProgress by animateFloatAsState(targetValue = watchProgressRaw, label = "watch_progress")
 
-    val subRemainingText = remember(subState.expiresAtMillis) {
+    val subRemainingText = remember(subState.expiresAtMillis, engineState.remainingSeconds / 60L) {
         val exp = subState.expiresAtMillis
         if (exp == null) "None"
         else {

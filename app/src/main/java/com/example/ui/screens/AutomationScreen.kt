@@ -66,7 +66,7 @@ fun AutomationScreen(
     onEnterFullscreen: () -> Unit,
     onViewportPositioned: (IntOffset, IntSize) -> Unit
 ) {
-    var urlInput by remember(currentUrl) { mutableStateOf(currentUrl) }
+    var urlInput by remember { mutableStateOf(currentUrl) }
 
     LaunchedEffect(currentUrl) {
         urlInput = currentUrl

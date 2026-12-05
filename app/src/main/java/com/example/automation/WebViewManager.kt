@@ -26,11 +26,14 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import com.example.core.AppConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONTokener
 import java.net.URLDecoder
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.resume
@@ -434,6 +437,10 @@ class WebViewManager(appContext: Context) {
         }
     }
 
+    suspend fun getTabUrl(tab: WebTab): String = withContext(Dispatchers.Main) {
+        getWebView(tab).url.orEmpty()
+    }
+
     fun selectTab(tab: WebTab) {
         mainHandler.post {
             _selectedTab.value = tab
@@ -509,24 +516,27 @@ class WebViewManager(appContext: Context) {
     }
 
     suspend fun evalJs(tab: WebTab, script: String): String = withContext(Dispatchers.Main) {
-        suspendCancellableCoroutine { cont ->
-            val wv = getWebView(tab)
-            wv.evaluateJavascript(script) { raw ->
-                val cleaned = decodeJsJsonResult(raw)
-                if (cont.isActive) cont.resume(cleaned)
+        withTimeoutOrNull(5_000L) {
+            suspendCancellableCoroutine { cont ->
+                val wv = getWebView(tab)
+                wv.evaluateJavascript(script) { raw ->
+                    val cleaned = decodeJsJsonResult(raw)
+                    if (cont.isActive) cont.resume(cleaned)
+                }
             }
-        }
+        }.orEmpty()
     }
 
     private fun decodeJsJsonResult(raw: String?): String {
         if (raw == null || raw == "null") return ""
         return if (raw.startsWith("\"") && raw.endsWith("\"") && raw.length >= 2) {
-            raw.substring(1, raw.length - 1)
-                .replace("\\\\", "\\")
-                .replace("\\\"", "\"")
-                .replace("\\n", "\n")
-                .replace("\\r", "\r")
-                .replace("\\t", "\t")
+            runCatching { JSONTokener(raw).nextValue() as? String }.getOrNull()
+                ?: raw.substring(1, raw.length - 1)
+                    .replace("\\\"", "\"")
+                    .replace("\\\\", "\\")
+                    .replace("\\n", "\n")
+                    .replace("\\r", "\r")
+                    .replace("\\t", "\t")
         } else {
             raw
         }
@@ -534,6 +544,7 @@ class WebViewManager(appContext: Context) {
 
     suspend fun nativeTap(tab: WebTab, cssX: Float, cssY: Float) = withContext(Dispatchers.Main) {
         val wv = getWebView(tab)
+        if (wv.width <= 1 || wv.height <= 1) return@withContext
         @Suppress("DEPRECATION")
         val scale = wv.scale.takeIf { it > 0.1f } ?: wv.resources.displayMetrics.density
         val pxX = (cssX * scale).coerceIn(1f, (wv.width - 1).coerceAtLeast(2).toFloat())
@@ -544,12 +555,11 @@ class WebViewManager(appContext: Context) {
         wv.dispatchTouchEvent(downEvent)
         downEvent.recycle()
 
-        mainHandler.postDelayed({
-            val upTime = SystemClock.uptimeMillis()
-            val upEvent = MotionEvent.obtain(downTime, upTime, MotionEvent.ACTION_UP, pxX, pxY, 0)
-            wv.dispatchTouchEvent(upEvent)
-            upEvent.recycle()
-        }, 35L)
+        delay(40L)
+        val upTime = SystemClock.uptimeMillis()
+        val upEvent = MotionEvent.obtain(downTime, upTime, MotionEvent.ACTION_UP, pxX, pxY, 0)
+        wv.dispatchTouchEvent(upEvent)
+        upEvent.recycle()
     }
 
     fun updateContextForActivity(activityContext: Context) {

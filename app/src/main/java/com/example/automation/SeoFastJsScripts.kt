@@ -200,12 +200,31 @@ object SeoFastJsScripts {
 
                 if (!barEl) return JSON.stringify({ found: false });
 
+                // If barEl is a narrow centered text span/bold tag inside a wider magenta bar, promote to the full bar
+                for (var up = 0; up < 3 && barEl.parentElement; up++) {
+                    var p = barEl.parentElement;
+                    var pTxt = (p.innerText || '').trim();
+                    var pRect = p.getBoundingClientRect();
+                    var bRectNow = barEl.getBoundingClientRect();
+                    if (pTxt.length < 140 && pRect.height <= 56 && pRect.width >= bRectNow.width) {
+                        var pBg = window.getComputedStyle(p).backgroundColor || '';
+                        var isInline = /^(SPAN|B|STRONG|P|FONT)$/i.test(barEl.tagName);
+                        if (isInline || pBg.indexOf('rgb(') !== -1) {
+                            barEl = p;
+                        } else {
+                            break;
+                        }
+                    } else {
+                        break;
+                    }
+                }
+
                 var barRect = barEl.getBoundingClientRect();
                 var box = barEl.parentElement || barEl;
                 if (box.getBoundingClientRect().height < barRect.height + 24 && box.parentElement) {
                     box = box.parentElement;
                 }
-                var items = box.querySelectorAll('a, div, span, img, svg, button');
+                var items = box.querySelectorAll('a, div, span, img, svg, canvas, button, input[type="button"], input[type="image"]');
                 var best = null;
                 var bestScore = -1;
 

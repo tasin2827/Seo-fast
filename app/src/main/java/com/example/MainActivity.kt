@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -101,7 +102,7 @@ class MainActivity : ComponentActivity() {
 
                 // Lifecycle observer: Telegram trial on ON_RESUME + 1px overlay reparenting on ON_STOP/ON_START
                 val lifecycleOwner = LocalLifecycleOwner.current
-                LaunchedEffect(lifecycleOwner) {
+                DisposableEffect(lifecycleOwner) {
                     val observer = LifecycleEventObserver { _, event ->
                         when (event) {
                             Lifecycle.Event.ON_START -> {
@@ -121,6 +122,9 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose {
+                        lifecycleOwner.lifecycle.removeObserver(observer)
+                    }
                 }
 
                 if (integrityError != null) {

@@ -14,6 +14,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -62,11 +63,11 @@ class SeoFastYouTubeEngine(
 
     fun setSelectedHours(hours: Int) {
         if (_state.value.isRunning) return
-        _state.value = _state.value.copy(selectedHours = hours)
+        _state.update { it.copy(selectedHours = hours) }
     }
 
     fun setSurfingReadyToggle(enabled: Boolean) {
-        _state.value = _state.value.copy(surfingReadyEnabled = enabled)
+        _state.update { it.copy(surfingReadyEnabled = enabled) }
         statsRepository.appendLog(
             if (enabled) "[Surf] Surfing tab pre-mounted (Coming Soon mode enabled)."
             else "[Surf] Surfing toggle disabled (YouTube engine active)."
@@ -80,20 +81,22 @@ class SeoFastYouTubeEngine(
         val isNonStop = hours <= 0
         val totalSecs = if (isNonStop) -1L else hours.toLong() * 3600L
 
-        _state.value = _state.value.copy(
-            isRunning = true,
-            isPausedForCaptcha = false,
-            isPausedForLogin = false,
-            captchaTab = null,
-            captchaKind = "",
-            phaseLabel = "STARTING",
-            currentTaskTitle = "",
-            watchElapsedSeconds = 0,
-            watchTargetSeconds = 0,
-            selectedHours = hours,
-            remainingSeconds = totalSecs,
-            totalRunSeconds = totalSecs
-        )
+        _state.update {
+            it.copy(
+                isRunning = true,
+                isPausedForCaptcha = false,
+                isPausedForLogin = false,
+                captchaTab = null,
+                captchaKind = "",
+                phaseLabel = "STARTING",
+                currentTaskTitle = "",
+                watchElapsedSeconds = 0,
+                watchTargetSeconds = 0,
+                selectedHours = hours,
+                remainingSeconds = totalSecs,
+                totalRunSeconds = totalSecs
+            )
+        }
 
         statsRepository.appendLog(
             if (isNonStop) "[Engine] Started 24/7 Non-Stop YouTube automation."
@@ -117,16 +120,18 @@ class SeoFastYouTubeEngine(
         captchaMonitorJob = null
         captchaAlarmManager.stopAlarm()
         webViewManager.clearYtViewer()
-        _state.value = _state.value.copy(
-            isRunning = false,
-            isPausedForCaptcha = false,
-            isPausedForLogin = false,
-            captchaTab = null,
-            phaseLabel = "IDLE",
-            watchElapsedSeconds = 0,
-            watchTargetSeconds = 0,
-            remainingSeconds = 0L
-        )
+        _state.update {
+            it.copy(
+                isRunning = false,
+                isPausedForCaptcha = false,
+                isPausedForLogin = false,
+                captchaTab = null,
+                phaseLabel = "IDLE",
+                watchElapsedSeconds = 0,
+                watchTargetSeconds = 0,
+                remainingSeconds = 0L
+            )
+        }
         statsRepository.appendLog("[Engine] $reason")
     }
 
@@ -137,13 +142,15 @@ class SeoFastYouTubeEngine(
 
     fun resumeAfterCaptchaOrLogin() {
         captchaAlarmManager.stopAlarm()
-        _state.value = _state.value.copy(
-            isPausedForCaptcha = false,
-            isPausedForLogin = false,
-            captchaTab = null,
-            captchaKind = "",
-            phaseLabel = "RESUMING"
-        )
+        _state.update {
+            it.copy(
+                isPausedForCaptcha = false,
+                isPausedForLogin = false,
+                captchaTab = null,
+                captchaKind = "",
+                phaseLabel = "RESUMING"
+            )
+        }
         statsRepository.appendLog("[Engine] Resumed after user verification.")
     }
 
@@ -181,9 +188,15 @@ class SeoFastYouTubeEngine(
                 if (!cur.isPausedForCaptcha && !cur.isPausedForLogin) {
                     statsRepository.incrementActiveSecond()
                     if (cur.remainingSeconds > 0L) {
-                        val nextRem = cur.remainingSeconds - 1L
-                        _state.value = cur.copy(remainingSeconds = nextRem)
-                        if (nextRem <= 0L) {
+                        var hitZero = false
+                        _state.update { state ->
+                            if (state.remainingSeconds > 0L) {
+                                val nextRem = state.remainingSeconds - 1L
+                                if (nextRem <= 0L) hitZero = true
+                                state.copy(remainingSeconds = nextRem)
+                            } else state
+                        }
+                        if (hitZero) {
                             stop("Scheduled timer reached 00:00:00.")
                             onAutoStopped()
                             break
@@ -211,12 +224,14 @@ class SeoFastYouTubeEngine(
                     val json = runCatching { JSONObject(raw) }.getOrNull() ?: continue
                     if (json.optBoolean("detected", false)) {
                         val kind = json.optString("kind", "challenge")
-                        _state.value = _state.value.copy(
-                            isPausedForCaptcha = true,
-                            captchaTab = tab,
-                            captchaKind = kind,
-                            phaseLabel = "CAPTCHA PAUSED"
-                        )
+                        _state.update {
+                            it.copy(
+                                isPausedForCaptcha = true,
+                                captchaTab = tab,
+                                captchaKind = kind,
+                                phaseLabel = "CAPTCHA PAUSED"
+                            )
+                        }
                         statsRepository.recordCaptchaHit()
                         statsRepository.appendLog("[CAPTCHA] Detected ($kind) on ${tab.label}! Engine paused.")
                         captchaAlarmManager.startLoopingAlarm()
@@ -253,8 +268,8 @@ class SeoFastYouTubeEngine(
                         }
                     }
 
-                    // Run one cycle with a freeze-aware Watchdog
-                    val watchdogBudgetMs = ((_state.value.watchTargetSeconds.coerceAtLeast(24) + 35) * 1000L)
+                    // Run one cycle with a freeze-aware Watchdog (covers 45s cooldown + page loads + 12s confirmation)
+                    val watchdogBudgetMs = ((_state.value.watchTargetSeconds.coerceAtLeast(24) + 75) * 1000L)
                     var activeTaskElapsedMs = 0L
                     var watchdogTriggered = false
 
@@ -268,7 +283,7 @@ class SeoFastYouTubeEngine(
                         val cur = _state.value
                         if (!cur.isPausedForCaptcha && !cur.isPausedForLogin) {
                             activeTaskElapsedMs += 500L
-                            val dynamicLimit = ((cur.watchTargetSeconds.coerceAtLeast(24) + 35) * 1000L)
+                            val dynamicLimit = ((cur.watchTargetSeconds.coerceAtLeast(24) + 75) * 1000L)
                                 .coerceAtLeast(watchdogBudgetMs)
                             if (activeTaskElapsedMs >= dynamicLimit) {
                                 watchdogTriggered = true
@@ -311,16 +326,19 @@ class SeoFastYouTubeEngine(
 
     private suspend fun runSingleYouTubeCycle() {
         // STATE 1: Load https://seo-fast.ru/work_youtube on YT Main
-        _state.value = _state.value.copy(
-            phaseLabel = "LOADING YT LIST",
-            currentTaskTitle = "",
-            watchElapsedSeconds = 0,
-            watchTargetSeconds = 0
-        )
+        _state.update {
+            it.copy(
+                phaseLabel = "LOADING YT LIST",
+                currentTaskTitle = "",
+                watchElapsedSeconds = 0,
+                watchTargetSeconds = 0
+            )
+        }
         webViewManager.selectTab(WebTab.YT_MAIN)
-        val currentMainUrl = webViewManager.currentUrl.value
+        val currentMainUrl = webViewManager.getTabUrl(WebTab.YT_MAIN)
         if (!currentMainUrl.contains("work_youtube", ignoreCase = true)) {
             webViewManager.loadUrl(WebTab.YT_MAIN, AppConfig.SEO_FAST_YOUTUBE_URL)
+            delay(800L)
         }
 
         // Poll DOM every 500ms up to 6s until readyState complete & rows render
@@ -345,16 +363,18 @@ class SeoFastYouTubeEngine(
 
         when (clickResult.optString("status")) {
             "login" -> {
-                _state.value = _state.value.copy(
-                    isPausedForLogin = true,
-                    phaseLabel = "LOGIN REQUIRED"
-                )
+                _state.update {
+                    it.copy(
+                        isPausedForLogin = true,
+                        phaseLabel = "LOGIN REQUIRED"
+                    )
+                }
                 statsRepository.appendLog("[YT] Login required! Sign in via Live Web -> YT Main and tap Resume.")
                 waitWhilePaused()
                 return
             }
             "empty", "no_header", "loading", "" -> {
-                _state.value = _state.value.copy(phaseLabel = "COOLDOWN 45s")
+                _state.update { it.copy(phaseLabel = "COOLDOWN 45s") }
                 statsRepository.appendLog("[YT] 0 tasks available, waiting 45s...")
                 for (i in 1..45) {
                     waitWhilePaused()
@@ -373,12 +393,14 @@ class SeoFastYouTubeEngine(
         val targetWatchSeconds = taskSeconds + bufferSeconds
         val title = clickResult.optString("title", "YouTube Task")
 
-        _state.value = _state.value.copy(
-            phaseLabel = "CLICKING CIRCLE",
-            currentTaskTitle = title,
-            watchElapsedSeconds = 0,
-            watchTargetSeconds = targetWatchSeconds
-        )
+        _state.update {
+            it.copy(
+                phaseLabel = "CLICKING CIRCLE",
+                currentTaskTitle = title,
+                watchElapsedSeconds = 0,
+                watchTargetSeconds = targetWatchSeconds
+            )
+        }
         statsRepository.appendLog("[YT] Selected '$title' (${taskSeconds}s + ${bufferSeconds}s = ${targetWatchSeconds}s)")
 
         // STATE 3: Rapid 150ms polling for moving purple circle ('Кликните по кружочку...') up to 6s
@@ -445,14 +467,14 @@ class SeoFastYouTubeEngine(
         }
 
         // STATE 4: Tab 2 (YT Viewer) — wait up to 5s to load, click Play, run ticker + Ad Skipper
-        _state.value = _state.value.copy(phaseLabel = "PLAYING VIDEO")
+        _state.update { it.copy(phaseLabel = "PLAYING VIDEO") }
         webViewManager.selectTab(WebTab.YT_VIEWER)
 
         for (w in 1..20) {
             if (!webViewManager.ytViewerLoading.value) break
             delay(250L)
         }
-        delay(500L)
+        delay(1_200L)
 
         var playTapped = false
         for (attempt in 1..3) {
@@ -485,7 +507,7 @@ class SeoFastYouTubeEngine(
             delay(1_000L)
             if (_state.value.isPausedForCaptcha || _state.value.isPausedForLogin) continue
             elapsed++
-            _state.value = _state.value.copy(watchElapsedSeconds = elapsed)
+            _state.update { it.copy(watchElapsedSeconds = elapsed) }
 
             // 1s Ad Skipper + Page Visibility spoof
             webViewManager.evalJs(WebTab.YT_VIEWER, SeoFastJsScripts.PAGE_VISIBILITY_SPOOF_JS)
@@ -504,7 +526,7 @@ class SeoFastYouTubeEngine(
         if (!shouldKeepRunning()) return
 
         // STATE 5: Click Top Verification Bar ('Смотреть следующее видео') ONCE ONLY -> Tab 1 -> Refresh
-        _state.value = _state.value.copy(phaseLabel = "CONFIRMING")
+        _state.update { it.copy(phaseLabel = "CONFIRMING") }
         var confirmed = false
         for (waitStep in 1..24) {
             waitWhilePaused()

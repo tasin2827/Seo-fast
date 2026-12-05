@@ -16,6 +16,7 @@ import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Source
@@ -96,7 +97,10 @@ class SubscriptionRepository(private val context: Context) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
+            val isNotFound = (e as? FirebaseFirestoreException)?.code == FirebaseFirestoreException.Code.NOT_FOUND
+            if (!isNotFound) {
+                handleFirestoreError(e, OperationType.UPDATE, path)
+            }
             Result.failure(e)
         }
     }
@@ -297,6 +301,13 @@ class SubscriptionRepository(private val context: Context) {
         if (!awaiting) return Result.success(false)
 
         val elapsedAway = SystemClock.elapsedRealtime() - leftAt
+        if (elapsedAway < 0L) {
+            context.sfDataStore.edit {
+                it[KEY_AWAITING_TRIAL] = false
+                it[KEY_TRIAL_LEFT_AT] = 0L
+            }
+            return Result.success(false)
+        }
         if (elapsedAway < AppConfig.MIN_TELEGRAM_AWAY_MS) {
             return Result.success(false)
         }
@@ -429,7 +440,7 @@ class SubscriptionRepository(private val context: Context) {
                 tx.update(
                     userRef,
                     mapOf(
-                        "planType" to targetPackageCard.name,
+                        "planType" to targetPackageCard.name.take(64).ifEmpty { "paid" },
                         "expiresAt" to Timestamp(Date(nextExpiryMs)),
                         "lastActivatedCode" to enteredCode,
                         "updatedAt" to FieldValue.serverTimestamp()
@@ -575,31 +586,32 @@ class SubscriptionRepository(private val context: Context) {
                 rawBitmap
             }
 
+            var workingBitmap = scaledBitmap
             val out = ByteArrayOutputStream()
             var quality = 65
-            scaledBitmap.compress(Bitmap.CompressFormat.JPEG, quality, out)
+            workingBitmap.compress(Bitmap.CompressFormat.JPEG, quality, out)
             while (out.size() > 145_000 && quality > 25) {
                 out.reset()
                 quality -= 10
-                scaledBitmap.compress(Bitmap.CompressFormat.JPEG, quality, out)
+                workingBitmap.compress(Bitmap.CompressFormat.JPEG, quality, out)
             }
-            if (out.size() > 160_000) {
+            while (out.size() > 175_000 && workingBitmap.width > 120 && workingBitmap.height > 120) {
                 val smaller = Bitmap.createScaledBitmap(
-                    scaledBitmap,
-                    (scaledBitmap.width / 2).coerceAtLeast(1),
-                    (scaledBitmap.height / 2).coerceAtLeast(1),
+                    workingBitmap,
+                    (workingBitmap.width / 2).coerceAtLeast(1),
+                    (workingBitmap.height / 2).coerceAtLeast(1),
                     true
                 )
-                scaledBitmap.recycle()
+                if (smaller != workingBitmap) workingBitmap.recycle()
+                workingBitmap = smaller
                 out.reset()
-                smaller.compress(Bitmap.CompressFormat.JPEG, 50, out)
-                smaller.recycle()
-            } else {
-                scaledBitmap.recycle()
+                workingBitmap.compress(Bitmap.CompressFormat.JPEG, 45, out)
             }
+            workingBitmap.recycle()
 
             val bytes = out.toByteArray()
-            Base64.encodeToString(bytes, Base64.NO_WRAP)
+            val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
+            if (encoded.length > 245_000) null else encoded
         } catch (_: Throwable) {
             null
         }
