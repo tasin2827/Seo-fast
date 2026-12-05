@@ -243,7 +243,8 @@ class SubscriptionRepository(private val context: Context) {
 
             if (status == "approved") {
                 val approvedExp = explicitExpiresMs ?: createdMs?.plus(durationDays * 86_400_000L)
-                if (approvedExp != null && (effectiveExpiresMs == null || approvedExp > effectiveExpiresMs!!)) {
+                val prevExp = effectiveExpiresMs
+                if (approvedExp != null && (prevExp == null || approvedExp > prevExp)) {
                     effectiveExpiresMs = approvedExp
                     effectivePlanType = doc.getString("packageName").orEmpty().ifEmpty { "paid" }
                 }
@@ -269,7 +270,8 @@ class SubscriptionRepository(private val context: Context) {
         }.sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
 
         val hasUsedTrial = (userSnap?.getBoolean("hasUsedTrial") == true) || trialDeviceKnownUsed
-        val isActive = !deviceViolation && effectiveExpiresMs != null && effectiveExpiresMs!! > nowMs
+        val finalExpMs = effectiveExpiresMs
+        val isActive = !deviceViolation && finalExpMs != null && finalExpMs > nowMs
 
         _subscriptionState.value = UserSubscriptionState(
             uid = currentUser.uid,

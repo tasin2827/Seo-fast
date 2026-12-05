@@ -47,7 +47,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.core.ServiceLocator
-import com.example.service.AutomationForegroundService
 import com.example.ui.AppViewModel
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.MainShellScreen
