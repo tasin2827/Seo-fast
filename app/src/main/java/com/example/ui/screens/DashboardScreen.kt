@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,17 +17,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.AllInclusive
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Subscriptions
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material.icons.rounded.VpnLock
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -38,7 +43,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,20 +51,23 @@ import androidx.compose.ui.unit.sp
 import com.example.automation.EngineUiState
 import com.example.data.DailyStatsSnapshot
 import com.example.data.UserSubscriptionState
-import com.example.ui.components.EmeraldCard
-import com.example.ui.components.EmeraldTextField
 import com.example.ui.components.HoldToStopShimmerButton
 import com.example.ui.components.PulsingStatusDot
+import com.example.ui.components.SapphireCard
+import com.example.ui.components.SapphireProgressBar
+import com.example.ui.components.SapphireTextField
 import com.example.ui.components.ShimmerGradientButton
 import com.example.ui.components.ShimmerSmallButton
-import com.example.ui.theme.BrightCyan
-import com.example.ui.theme.CardBorderEmerald
+import com.example.ui.theme.CardBorderSapphire
 import com.example.ui.theme.CrispWhite
-import com.example.ui.theme.EmeraldInputBg
-import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.ElectricBlue
+import com.example.ui.theme.IceBlueText
 import com.example.ui.theme.MonoFontFamily
-import com.example.ui.theme.SoftMint
-import com.example.ui.theme.WarningAmber
+import com.example.ui.theme.MutedSteelText
+import com.example.ui.theme.RoyalBluePrimary
+import com.example.ui.theme.SapphireInputBg
+import com.example.ui.theme.WarmGold
+import com.example.ui.theme.WarmGoldSoft
 import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -70,6 +77,9 @@ fun DashboardScreen(
     subState: UserSubscriptionState,
     dailyStats: DailyStatsSnapshot,
     consoleLogs: List<String>,
+    bridgeActive: Boolean,
+    proxyEnabled: Boolean,
+    verifiedIp: String?,
     trueServerNowMs: () -> Long,
     onSelectHours: (Int) -> Unit,
     onStartAutomation: (Int) -> Unit,
@@ -104,18 +114,25 @@ fun DashboardScreen(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Status Header Card
-        EmeraldCard(modifier = Modifier.fillMaxWidth().animateContentSize()) {
+        // Top Bento Status Bar: Engine Beacon + Proxy Badge + Plan Validity Chip
+        SapphireCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .animateContentSize()
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
                     PulsingStatusDot(
-                        active = engineState.isRunning && !engineState.isPausedForCaptcha,
-                        activeColor = EmeraldPrimary,
-                        idleColor = if (engineState.isPausedForCaptcha) WarningAmber else SoftMint.copy(alpha = 0.4f)
+                        active = engineState.isRunning && !engineState.isPausedForCaptcha && !engineState.isPausedForLogin,
+                        activeColor = ElectricBlue,
+                        idleColor = if (engineState.isPausedForCaptcha || engineState.isPausedForLogin) WarmGold else MutedSteelText
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
@@ -124,39 +141,115 @@ fun DashboardScreen(
                             color = CrispWhite,
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp,
-                            fontFamily = MonoFontFamily
+                            fontFamily = MonoFontFamily,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "Plan: ${subState.planType} • Left: $subRemainingText",
-                            color = SoftMint,
+                            color = IceBlueText,
                             fontSize = 12.sp,
-                            fontFamily = MonoFontFamily
+                            fontFamily = MonoFontFamily,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
+                Spacer(modifier = Modifier.width(8.dp))
                 ShimmerSmallButton(
                     text = "Plans",
                     onClick = onOpenPlans,
                     leadingIcon = {
-                        Icon(Icons.Rounded.Subscriptions, contentDescription = null, tint = CrispWhite, modifier = Modifier.size(14.dp))
+                        Icon(
+                            Icons.Rounded.Subscriptions,
+                            contentDescription = "Plans",
+                            tint = CrispWhite,
+                            modifier = Modifier.size(14.dp)
+                        )
                     },
                     testTag = "open_plans_button"
                 )
             }
 
-            if (engineState.isRunning) {
-                Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Proxy Badge + Plan Validity Chip Row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    color = SapphireInputBg,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (bridgeActive) ElectricBlue.copy(alpha = 0.6f)
+                        else if (proxyEnabled) WarmGold.copy(alpha = 0.6f)
+                        else CardBorderSapphire
+                    ),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Rounded.VpnLock,
+                            contentDescription = null,
+                            tint = if (bridgeActive) ElectricBlue else if (proxyEnabled) WarmGold else IceBlueText,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = when {
+                                bridgeActive && !verifiedIp.isNullOrBlank() -> "PROXY: $verifiedIp"
+                                bridgeActive -> "PROXY: BRIDGE ON"
+                                proxyEnabled -> "PROXY: FAIL-SAFE"
+                                else -> "NET: DIRECT / VPN"
+                            },
+                            color = if (bridgeActive) IceBlueText else if (proxyEnabled) WarmGold else IceBlueText,
+                            fontSize = 11.sp,
+                            fontFamily = MonoFontFamily,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Surface(
+                    color = SapphireInputBg,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, WarmGold.copy(alpha = 0.4f))
+                ) {
+                    Text(
+                        text = subState.planType.uppercase(),
+                        color = WarmGold,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = MonoFontFamily,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        }
+
+        // Sapphire-to-Gold Live WATCH Progress Card (always sleek when running)
+        if (engineState.isRunning) {
+            SapphireCard(
+                modifier = Modifier.fillMaxWidth(),
+                borderColor = WarmGold.copy(alpha = 0.45f)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = if (engineState.watchTargetSeconds > 0) {
-                            "WATCH: ${engineState.watchElapsedSeconds}s / ${engineState.watchTargetSeconds}s"
+                            "WATCH ${engineState.watchElapsedSeconds}s / ${engineState.watchTargetSeconds}s"
                         } else {
-                            "WATCH: Waiting for video..."
+                            "WATCH: Locating task..."
                         },
-                        color = EmeraldPrimary,
+                        color = WarmGoldSoft,
                         fontFamily = MonoFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp
@@ -164,27 +257,19 @@ fun DashboardScreen(
                     Text(
                         text = if (engineState.remainingSeconds < 0L) "∞ NON-STOP"
                         else formatHms(engineState.remainingSeconds),
-                        color = BrightCyan,
+                        color = IceBlueText,
                         fontFamily = MonoFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp
                     )
                 }
-                Spacer(modifier = Modifier.height(6.dp))
-                LinearProgressIndicator(
-                    progress = { watchProgress },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp)
-                        .clip(CircleShape),
-                    color = EmeraldPrimary,
-                    trackColor = EmeraldInputBg
-                )
+                Spacer(modifier = Modifier.height(8.dp))
+                SapphireProgressBar(progress = watchProgress, height = 9.dp)
                 if (engineState.currentTaskTitle.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = engineState.currentTaskTitle,
-                        color = SoftMint,
+                        color = IceBlueText,
                         fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -193,13 +278,100 @@ fun DashboardScreen(
             }
         }
 
-        // Hour Selector & Timer Lock Card
-        EmeraldCard(modifier = Modifier.fillMaxWidth()) {
+        // 2-Column Bento Stats Grid
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SapphireCard(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(14.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = null, tint = WarmGold, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("BALANCE", color = IceBlueText, fontSize = 11.sp, fontFamily = MonoFontFamily)
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = dailyStats.lastBalance,
+                    color = WarmGold,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = MonoFontFamily,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            SapphireCard(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(14.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.AutoMirrored.Rounded.TrendingUp, contentDescription = null, tint = ElectricBlue, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("TODAY EARNED", color = IceBlueText, fontSize = 11.sp, fontFamily = MonoFontFamily)
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = String.format(Locale.US, "%.2f ₽", dailyStats.earningsRub),
+                    color = CrispWhite,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = MonoFontFamily
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SapphireCard(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(14.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.VideoLibrary, contentDescription = null, tint = ElectricBlue, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("YT COMPLETED", color = IceBlueText, fontSize = 11.sp, fontFamily = MonoFontFamily)
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "${dailyStats.ytCompleted}",
+                    color = CrispWhite,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = MonoFontFamily
+                )
+            }
+            SapphireCard(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(14.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Bolt, contentDescription = null, tint = WarmGold, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("ACTIVE TIME", color = IceBlueText, fontSize = 11.sp, fontFamily = MonoFontFamily)
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = formatHms(dailyStats.activeSeconds),
+                    color = IceBlueText,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = MonoFontFamily
+                )
+            }
+        }
+
+        // Compact Hour Selector & Engine Control Card
+        SapphireCard(modifier = Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Schedule, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Schedule, contentDescription = null, tint = WarmGold, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = if (engineState.isRunning) "Timer Locked While Running" else "Select Run Duration",
+                    text = if (engineState.isRunning) "Timer Locked While Running" else "Run Timer Selection",
                     color = CrispWhite,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
@@ -230,25 +402,18 @@ fun DashboardScreen(
 
             if (!engineState.isRunning) {
                 Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    EmeraldTextField(
-                        value = customHoursText,
-                        onValueChange = { raw ->
-                            val filtered = raw.filter { it.isDigit() }.take(3)
-                            customHoursText = filtered
-                            filtered.toIntOrNull()?.takeIf { it > 0 }?.let { onSelectHours(it) }
-                        },
-                        label = "Custom Hours",
-                        placeholder = "e.g., 6",
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f),
-                        testTag = "custom_hours_input"
-                    )
-                }
+                SapphireTextField(
+                    value = customHoursText,
+                    onValueChange = { raw ->
+                        val filtered = raw.filter { it.isDigit() }.take(3)
+                        customHoursText = filtered
+                        filtered.toIntOrNull()?.takeIf { it > 0 }?.let { onSelectHours(it) }
+                    },
+                    label = "Custom Hours",
+                    placeholder = "e.g., 6",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    testTag = "custom_hours_input"
+                )
             }
 
             Spacer(modifier = Modifier.height(14.dp))
@@ -281,8 +446,8 @@ fun DashboardScreen(
             }
         }
 
-        // Surfing Ready (Coming Soon) non-interfering toggle
-        EmeraldCard(modifier = Modifier.fillMaxWidth()) {
+        // Surfing Ready (Coming Soon) non-interfering switch
+        SapphireCard(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -296,8 +461,8 @@ fun DashboardScreen(
                         fontSize = 14.sp
                     )
                     Text(
-                        text = "Keeps Surf Main & Surf Viewer tabs mounted without interfering with YouTube loop.",
-                        color = SoftMint,
+                        text = "Pre-mounts Surf Main & Viewer tabs without touching YouTube loop.",
+                        color = IceBlueText,
                         fontSize = 12.sp
                     )
                 }
@@ -306,75 +471,42 @@ fun DashboardScreen(
                     onCheckedChange = onToggleSurfingReady,
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = CrispWhite,
-                        checkedTrackColor = EmeraldPrimary,
-                        uncheckedThumbColor = SoftMint,
-                        uncheckedTrackColor = EmeraldInputBg
+                        checkedTrackColor = RoyalBluePrimary,
+                        uncheckedThumbColor = IceBlueText,
+                        uncheckedTrackColor = SapphireInputBg
                     )
                 )
             }
         }
 
-        // Today's Snapshot Row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            EmeraldCard(modifier = Modifier.weight(1f)) {
-                Text("BALANCE", color = SoftMint, fontSize = 11.sp, fontFamily = MonoFontFamily)
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = dailyStats.lastBalance,
-                    color = EmeraldPrimary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = MonoFontFamily
-                )
-            }
-            EmeraldCard(modifier = Modifier.weight(1f)) {
-                Text("YT DONE", color = SoftMint, fontSize = 11.sp, fontFamily = MonoFontFamily)
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "${dailyStats.ytCompleted}",
-                    color = CrispWhite,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = MonoFontFamily
-                )
-            }
-            EmeraldCard(modifier = Modifier.weight(1f)) {
-                Text("TODAY", color = SoftMint, fontSize = 11.sp, fontFamily = MonoFontFamily)
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = String.format(Locale.US, "%.2f ₽", dailyStats.earningsRub),
-                    color = BrightCyan,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = MonoFontFamily
-                )
-            }
-        }
-
         // Live Console Logs Preview
-        EmeraldCard(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = "Live Engine Console",
-                color = CrispWhite,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold
-            )
+        SapphireCard(modifier = Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Terminal, contentDescription = null, tint = WarmGold, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Live Engine Console",
+                    color = CrispWhite,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
             Spacer(modifier = Modifier.height(8.dp))
             Surface(
-                color = EmeraldInputBg,
+                color = SapphireInputBg,
                 shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, CardBorderEmerald),
+                border = BorderStroke(1.dp, CardBorderSapphire),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(10.dp)) {
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
                     val recent = consoleLogs.takeLast(8)
                     if (recent.isEmpty()) {
                         Text(
                             text = "[Idle] Waiting to start seo-fast.ru/work_youtube...",
-                            color = SoftMint,
+                            color = IceBlueText,
                             fontFamily = MonoFontFamily,
                             fontSize = 11.sp
                         )
@@ -382,7 +514,7 @@ fun DashboardScreen(
                         recent.forEach { line ->
                             Text(
                                 text = line,
-                                color = SoftMint,
+                                color = if (line.contains("Error", true) || line.contains("CAPTCHA", true)) WarmGold else IceBlueText,
                                 fontFamily = MonoFontFamily,
                                 fontSize = 11.sp,
                                 maxLines = 2,
@@ -393,6 +525,7 @@ fun DashboardScreen(
                 }
             }
         }
+        Spacer(modifier = Modifier.height(8.dp))
     }
 }
 

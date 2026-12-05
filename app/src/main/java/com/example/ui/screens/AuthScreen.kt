@@ -11,10 +11,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -49,20 +49,20 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.components.EmeraldCard
-import com.example.ui.components.EmeraldTextField
+import com.example.ui.components.SapphireCard
+import com.example.ui.components.SapphireTextField
 import com.example.ui.components.ShimmerGradientButton
 import com.example.ui.components.ShimmerSmallButton
-import com.example.ui.theme.BrightCyan
-import com.example.ui.theme.CardBorderEmerald
+import com.example.ui.theme.CardBorderSapphire
 import com.example.ui.theme.CrispWhite
 import com.example.ui.theme.DangerBg
 import com.example.ui.theme.DangerRed
-import com.example.ui.theme.EmeraldInputBg
-import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.DeepSpaceNavyBg
+import com.example.ui.theme.ElectricBlue
+import com.example.ui.theme.IceBlueText
 import com.example.ui.theme.MonoFontFamily
-import com.example.ui.theme.ObsidianTealBg
-import com.example.ui.theme.SoftMint
+import com.example.ui.theme.SapphireInputBg
+import com.example.ui.theme.WarmGold
 
 @Composable
 fun AuthScreen(
@@ -84,7 +84,7 @@ fun AuthScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianTealBg)
+            .background(DeepSpaceNavyBg)
             .statusBarsPadding()
             .navigationBarsPadding(),
         contentAlignment = Alignment.Center
@@ -99,23 +99,23 @@ fun AuthScreen(
         ) {
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = EmeraldInputBg,
-                border = BorderStroke(1.dp, CardBorderEmerald)
+                color = SapphireInputBg,
+                border = BorderStroke(1.dp, CardBorderSapphire)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.PlayArrow,
                         contentDescription = "SF AutoPro logo",
-                        tint = EmeraldPrimary,
+                        tint = ElectricBlue,
                         modifier = Modifier.size(30.dp)
                     )
                     Icon(
                         imageVector = Icons.Rounded.Bolt,
                         contentDescription = null,
-                        tint = BrightCyan,
+                        tint = WarmGold,
                         modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -131,15 +131,14 @@ fun AuthScreen(
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = "seo-fast.ru YouTube Automation Suite",
-                color = SoftMint,
+                color = IceBlueText,
                 fontSize = 13.sp,
                 textAlign = TextAlign.Center
             )
 
             Spacer(modifier = Modifier.height(22.dp))
 
-            EmeraldCard(modifier = Modifier.fillMaxWidth()) {
-                // Segmented Login | Sign Up tabs
+            SapphireCard(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -203,48 +202,48 @@ fun AuthScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 12.dp),
-                        color = EmeraldInputBg,
+                        color = SapphireInputBg,
                         shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.6f))
+                        border = BorderStroke(1.dp, ElectricBlue.copy(alpha = 0.6f))
                     ) {
                         Text(
                             text = infoMessage.orEmpty(),
-                            color = SoftMint,
+                            color = IceBlueText,
                             fontSize = 13.sp,
                             modifier = Modifier.padding(12.dp)
                         )
                     }
                 }
 
-                EmeraldTextField(
+                SapphireTextField(
                     value = email,
                     onValueChange = { email = it },
                     label = "Email",
                     placeholder = "you@example.com",
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                     leadingIcon = {
-                        Icon(Icons.Rounded.Email, contentDescription = null, tint = SoftMint)
+                        Icon(Icons.Rounded.Email, contentDescription = null, tint = IceBlueText)
                     },
                     testTag = "auth_email_input"
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                EmeraldTextField(
+                SapphireTextField(
                     value = password,
                     onValueChange = { password = it },
                     label = "Password",
                     visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     leadingIcon = {
-                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = SoftMint)
+                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = IceBlueText)
                     },
                     trailingIcon = {
                         IconButton(onClick = { showPassword = !showPassword }) {
                             Icon(
                                 imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                                 contentDescription = if (showPassword) "Hide password" else "Show password",
-                                tint = SoftMint
+                                tint = IceBlueText
                             )
                         }
                     },
@@ -254,14 +253,14 @@ fun AuthScreen(
                 AnimatedVisibility(visible = isSignUpMode) {
                     Column {
                         Spacer(modifier = Modifier.height(12.dp))
-                        EmeraldTextField(
+                        SapphireTextField(
                             value = confirmPassword,
                             onValueChange = { confirmPassword = it },
                             label = "Confirm Password",
                             visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                             leadingIcon = {
-                                Icon(Icons.Rounded.Lock, contentDescription = null, tint = SoftMint)
+                                Icon(Icons.Rounded.Lock, contentDescription = null, tint = IceBlueText)
                             },
                             testTag = "auth_confirm_password_input"
                         )
@@ -315,13 +314,13 @@ fun AuthScreen(
                     Icon(
                         imageVector = Icons.Rounded.Shield,
                         contentDescription = null,
-                        tint = EmeraldPrimary,
+                        tint = WarmGold,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Hardware Device Lock: ${hardwareDeviceId.take(12)}...",
-                        color = SoftMint,
+                        color = IceBlueText,
                         fontSize = 11.sp,
                         fontFamily = MonoFontFamily
                     )

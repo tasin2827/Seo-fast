@@ -7,25 +7,25 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 
-private val MidnightEmeraldColorScheme = darkColorScheme(
-    primary = EmeraldPrimary,
+private val MidnightSapphireColorScheme = darkColorScheme(
+    primary = RoyalBluePrimary,
     onPrimary = CrispWhite,
-    primaryContainer = EmeraldDark,
+    primaryContainer = CobaltBlue,
     onPrimaryContainer = CrispWhite,
-    secondary = OceanCyan,
-    onSecondary = CrispWhite,
-    secondaryContainer = EmeraldSurfaceElevated,
-    onSecondaryContainer = SoftMint,
-    tertiary = BrightCyan,
-    onTertiary = ObsidianTealBg,
-    background = ObsidianTealBg,
+    secondary = WarmGold,
+    onSecondary = DeepSpaceNavyBg,
+    secondaryContainer = ElevatedNavySurface,
+    onSecondaryContainer = IceBlueText,
+    tertiary = ElectricBlue,
+    onTertiary = CrispWhite,
+    background = DeepSpaceNavyBg,
     onBackground = CrispWhite,
-    surface = EmeraldSlateCard,
+    surface = SlateNavyCard,
     onSurface = CrispWhite,
-    surfaceVariant = EmeraldInputBg,
-    onSurfaceVariant = SoftMint,
-    outline = CardBorderEmerald,
-    outlineVariant = SubtleDivider,
+    surfaceVariant = SapphireInputBg,
+    onSurfaceVariant = IceBlueText,
+    outline = CardBorderSapphire,
+    outlineVariant = SubtleDividerSapphire,
     error = DangerRed,
     onError = CrispWhite,
     errorContainer = DangerBg,
@@ -33,9 +33,9 @@ private val MidnightEmeraldColorScheme = darkColorScheme(
 )
 
 private val SfShapes = Shapes(
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(18.dp)
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(22.dp)
 )
 
 @Composable
@@ -43,7 +43,7 @@ fun SfAutoProTheme(
     content: @Composable () -> Unit
 ) {
     MaterialTheme(
-        colorScheme = MidnightEmeraldColorScheme,
+        colorScheme = MidnightSapphireColorScheme,
         typography = Typography,
         shapes = SfShapes,
         content = content

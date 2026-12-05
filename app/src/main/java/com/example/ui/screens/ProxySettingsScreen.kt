@@ -19,12 +19,15 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.NetworkCheck
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.VpnKey
+import androidx.compose.material.icons.rounded.VpnLock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -53,20 +56,19 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.proxy.ProxyConfigModel
 import com.example.proxy.ProxyProtocol
 import com.example.proxy.ProxyTestResult
-import com.example.ui.components.EmeraldCard
-import com.example.ui.components.EmeraldTextField
+import com.example.ui.components.SapphireCard
+import com.example.ui.components.SapphireTextField
 import com.example.ui.components.ShimmerGradientButton
 import com.example.ui.components.ShimmerSmallButton
-import com.example.ui.theme.BrightCyan
-import com.example.ui.theme.CardBorderEmerald
 import com.example.ui.theme.CrispWhite
 import com.example.ui.theme.DangerBg
 import com.example.ui.theme.DangerRed
-import com.example.ui.theme.EmeraldInputBg
-import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.ElectricBlue
+import com.example.ui.theme.IceBlueText
 import com.example.ui.theme.MonoFontFamily
-import com.example.ui.theme.SoftMint
-import com.example.ui.theme.WarningAmber
+import com.example.ui.theme.RoyalBluePrimary
+import com.example.ui.theme.SapphireInputBg
+import com.example.ui.theme.WarmGold
 import kotlin.math.roundToInt
 
 @Composable
@@ -83,6 +85,8 @@ fun ProxySettingsScreen(
     onParseQuickPaste: (String, ProxyProtocol) -> ProxyConfigModel?,
     onSaveProxy: (ProxyConfigModel) -> Unit,
     onTestProxy: (ProxyConfigModel) -> Unit,
+    onApplyNordPreset: (String, String, String) -> Unit,
+    onLaunchExternalVpnSplitTunnel: () -> Unit,
     onVolumeChange: (Float) -> Unit,
     onTestSound: () -> Unit,
     onMuteSound: () -> Unit,
@@ -101,6 +105,15 @@ fun ProxySettingsScreen(
     var password by remember(proxyConfig) { mutableStateOf(proxyConfig.password) }
     var quickPaste by remember { mutableStateOf("") }
 
+    var nordHost by remember {
+        mutableStateOf(
+            if (proxyConfig.host.endsWith("socks.nordhold.net", ignoreCase = true)) proxyConfig.host
+            else "nl.socks.nordhold.net"
+        )
+    }
+    var nordUser by remember { mutableStateOf(proxyConfig.username) }
+    var nordPass by remember { mutableStateOf(proxyConfig.password) }
+
     LaunchedEffect(proxyConfig) {
         enabled = proxyConfig.enabled
         protocol = proxyConfig.protocol
@@ -108,6 +121,11 @@ fun ProxySettingsScreen(
         portText = if (proxyConfig.port > 0) proxyConfig.port.toString() else ""
         username = proxyConfig.username
         password = proxyConfig.password
+        if (proxyConfig.host.endsWith("socks.nordhold.net", ignoreCase = true)) {
+            nordHost = proxyConfig.host
+            nordUser = proxyConfig.username
+            nordPass = proxyConfig.password
+        }
     }
 
     val currentDraft = ProxyConfigModel(
@@ -144,15 +162,15 @@ fun ProxySettingsScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Enterprise Proxy Card
-        EmeraldCard(modifier = Modifier.fillMaxWidth()) {
+        // Enterprise LocalProxyBridge Card
+        SapphireCard(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.VpnKey, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Rounded.VpnKey, contentDescription = null, tint = ElectricBlue, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Column {
                         Text(
@@ -163,7 +181,7 @@ fun ProxySettingsScreen(
                         )
                         Text(
                             text = if (bridgeActive) "Tunnel Active (127.0.0.1)" else if (enabled) "Fail-Safe Blocked" else "Direct Connection",
-                            color = if (bridgeActive) EmeraldPrimary else SoftMint,
+                            color = if (bridgeActive) ElectricBlue else if (enabled) WarmGold else IceBlueText,
                             fontSize = 12.sp,
                             fontFamily = MonoFontFamily
                         )
@@ -174,9 +192,9 @@ fun ProxySettingsScreen(
                     onCheckedChange = { enabled = it },
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = CrispWhite,
-                        checkedTrackColor = EmeraldPrimary,
-                        uncheckedThumbColor = SoftMint,
-                        uncheckedTrackColor = EmeraldInputBg
+                        checkedTrackColor = RoyalBluePrimary,
+                        uncheckedThumbColor = IceBlueText,
+                        uncheckedTrackColor = SapphireInputBg
                     )
                 )
             }
@@ -205,7 +223,7 @@ fun ProxySettingsScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                EmeraldTextField(
+                SapphireTextField(
                     value = quickPaste,
                     onValueChange = { quickPaste = it },
                     label = "Quick Paste",
@@ -235,7 +253,7 @@ fun ProxySettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                EmeraldTextField(
+                SapphireTextField(
                     value = host,
                     onValueChange = { host = it },
                     label = "Host / IP",
@@ -243,7 +261,7 @@ fun ProxySettingsScreen(
                     modifier = Modifier.weight(2f),
                     testTag = "proxy_host_input"
                 )
-                EmeraldTextField(
+                SapphireTextField(
                     value = portText,
                     onValueChange = { portText = it.filter { c -> c.isDigit() }.take(5) },
                     label = "Port",
@@ -260,14 +278,14 @@ fun ProxySettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                EmeraldTextField(
+                SapphireTextField(
                     value = username,
                     onValueChange = { username = it },
                     label = "Username (Opt)",
                     modifier = Modifier.weight(1f),
                     testTag = "proxy_user_input"
                 )
-                EmeraldTextField(
+                SapphireTextField(
                     value = password,
                     onValueChange = { password = it },
                     label = "Password (Opt)",
@@ -308,14 +326,14 @@ fun ProxySettingsScreen(
                 Spacer(modifier = Modifier.height(10.dp))
                 val isOk = proxyTestResult?.success ?: true
                 Surface(
-                    color = if (isOk) EmeraldInputBg else DangerBg,
+                    color = if (isOk) SapphireInputBg else DangerBg,
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, if (isOk) EmeraldPrimary else DangerRed),
+                    border = BorderStroke(1.dp, if (isOk) ElectricBlue else DangerRed),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = proxyTestResult?.message ?: "Verified IP: $verifiedIp",
-                        color = if (isOk) BrightCyan else CrispWhite,
+                        color = if (isOk) WarmGold else CrispWhite,
                         fontFamily = MonoFontFamily,
                         fontSize = 12.sp,
                         modifier = Modifier.padding(10.dp)
@@ -324,10 +342,133 @@ fun ProxySettingsScreen(
             }
         }
 
-        // Captcha Alert Volume Slider Card
-        EmeraldCard(modifier = Modifier.fillMaxWidth()) {
+        // NordVPN App-Only SOCKS5 (*.socks.nordhold.net:1080) Card
+        SapphireCard(modifier = Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(20.dp))
+                Icon(Icons.Rounded.Public, contentDescription = null, tint = WarmGold, modifier = Modifier.size(20.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Column {
+                    Text(
+                        text = "NordVPN App-Only SOCKS5",
+                        color = CrispWhite,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Routes only SF AutoPro WebView via *.socks.nordhold.net:1080",
+                        color = IceBlueText,
+                        fontSize = 11.sp
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            val presets = listOf(
+                "NL" to "nl.socks.nordhold.net",
+                "US" to "us.socks.nordhold.net",
+                "DE" to "de.socks.nordhold.net",
+                "SE" to "se.socks.nordhold.net"
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                presets.forEach { (code, server) ->
+                    ShimmerSmallButton(
+                        text = code,
+                        onClick = { nordHost = server },
+                        selected = nordHost.equals(server, ignoreCase = true),
+                        modifier = Modifier.weight(1f),
+                        testTag = "nord_preset_${code.lowercase()}"
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            SapphireTextField(
+                value = nordHost,
+                onValueChange = { nordHost = it },
+                label = "NordVPN SOCKS5 Endpoint",
+                placeholder = "nl.socks.nordhold.net",
+                testTag = "nord_host_input"
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SapphireTextField(
+                    value = nordUser,
+                    onValueChange = { nordUser = it },
+                    label = "Service Username",
+                    modifier = Modifier.weight(1f),
+                    testTag = "nord_user_input"
+                )
+                SapphireTextField(
+                    value = nordPass,
+                    onValueChange = { nordPass = it },
+                    label = "Service Password",
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.weight(1f),
+                    testTag = "nord_pass_input"
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            ShimmerGradientButton(
+                onClick = {
+                    enabled = true
+                    protocol = ProxyProtocol.SOCKS5
+                    host = nordHost.trim()
+                    portText = "1080"
+                    username = nordUser.trim()
+                    password = nordPass
+                    onApplyNordPreset(nordHost, nordUser, nordPass)
+                },
+                testTag = "connect_nordvpn_button",
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.VpnLock, contentDescription = null, tint = CrispWhite, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Connect NordVPN", color = CrispWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+        }
+
+        // External VPN Split-Tunnel Launcher Card
+        SapphireCard(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = "External VPN Split-Tunnel Launcher",
+                color = CrispWhite,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Route only SF AutoPro through NordVPN, WireGuard, or Android VPN Split-Tunneling without affecting other apps.",
+                color = IceBlueText,
+                fontSize = 12.sp
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            ShimmerGradientButton(
+                onClick = onLaunchExternalVpnSplitTunnel,
+                testTag = "launch_vpn_split_tunnel_button",
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, tint = CrispWhite, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Launch VPN / Split-Tunnel", color = CrispWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+        }
+
+        // Captcha Alert Volume Slider Card
+        SapphireCard(modifier = Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, tint = WarmGold, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "Captcha Alert Volume (${(alarmVolume * 100).roundToInt()}%)",
@@ -342,9 +483,9 @@ fun ProxySettingsScreen(
                 onValueChange = onVolumeChange,
                 valueRange = 0f..1f,
                 colors = SliderDefaults.colors(
-                    thumbColor = EmeraldPrimary,
-                    activeTrackColor = EmeraldPrimary,
-                    inactiveTrackColor = EmeraldInputBg
+                    thumbColor = WarmGold,
+                    activeTrackColor = ElectricBlue,
+                    inactiveTrackColor = SapphireInputBg
                 )
             )
             Row(
@@ -367,7 +508,7 @@ fun ProxySettingsScreen(
         }
 
         // Watch Buffer & 24/7 Screen-Off Permissions Card
-        EmeraldCard(modifier = Modifier.fillMaxWidth()) {
+        SapphireCard(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = "Engine & 24/7 Screen-Off Survival",
                 color = CrispWhite,
@@ -377,7 +518,7 @@ fun ProxySettingsScreen(
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = "Watch Timer Buffer: +${watchBufferSeconds}s per video",
-                color = SoftMint,
+                color = IceBlueText,
                 fontSize = 12.sp,
                 fontFamily = MonoFontFamily
             )
@@ -387,9 +528,9 @@ fun ProxySettingsScreen(
                 valueRange = 1f..15f,
                 steps = 13,
                 colors = SliderDefaults.colors(
-                    thumbColor = BrightCyan,
-                    activeTrackColor = EmeraldPrimary,
-                    inactiveTrackColor = EmeraldInputBg
+                    thumbColor = WarmGold,
+                    activeTrackColor = ElectricBlue,
+                    inactiveTrackColor = SapphireInputBg
                 )
             )
 
@@ -404,7 +545,7 @@ fun ProxySettingsScreen(
                     Icon(
                         Icons.Rounded.Layers,
                         contentDescription = null,
-                        tint = if (overlayGranted) EmeraldPrimary else WarningAmber,
+                        tint = if (overlayGranted) ElectricBlue else WarmGold,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -412,7 +553,7 @@ fun ProxySettingsScreen(
                         Text("1px Overlay Host", color = CrispWhite, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         Text(
                             text = if (overlayGranted) "Granted (Screen-Off Safe)" else "Required for Screen-Off WebView",
-                            color = if (overlayGranted) EmeraldPrimary else WarningAmber,
+                            color = if (overlayGranted) ElectricBlue else WarmGold,
                             fontSize = 11.sp
                         )
                     }
@@ -435,7 +576,7 @@ fun ProxySettingsScreen(
                     Icon(
                         Icons.Rounded.BatteryChargingFull,
                         contentDescription = null,
-                        tint = if (batteryUnrestricted) EmeraldPrimary else WarningAmber,
+                        tint = if (batteryUnrestricted) ElectricBlue else WarmGold,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -443,7 +584,7 @@ fun ProxySettingsScreen(
                         Text("Battery Optimization", color = CrispWhite, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         Text(
                             text = if (batteryUnrestricted) "Unrestricted" else "Set Unrestricted for 24/7 Run",
-                            color = if (batteryUnrestricted) EmeraldPrimary else SoftMint,
+                            color = if (batteryUnrestricted) ElectricBlue else IceBlueText,
                             fontSize = 11.sp
                         )
                     }
@@ -457,17 +598,17 @@ fun ProxySettingsScreen(
         }
 
         // Account & Hardware Lock Info Card
-        EmeraldCard(modifier = Modifier.fillMaxWidth()) {
+        SapphireCard(modifier = Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Security, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Security, contentDescription = null, tint = WarmGold, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("Account & Device Lock", color = CrispWhite, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(modifier = Modifier.height(6.dp))
-            Text("Email: $userEmail", color = SoftMint, fontSize = 12.sp)
+            Text("Email: $userEmail", color = IceBlueText, fontSize = 12.sp)
             Text(
                 text = "Hardware ID: ${hardwareDeviceId.take(18)}...",
-                color = SoftMint,
+                color = IceBlueText,
                 fontSize = 11.sp,
                 fontFamily = MonoFontFamily
             )

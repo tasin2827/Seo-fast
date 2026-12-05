@@ -50,7 +50,7 @@ val Typography = Typography(
         fontWeight = FontWeight.Normal,
         fontSize = 13.sp,
         lineHeight = 18.sp,
-        color = SoftMint
+        color = IceBlueText
     ),
     labelLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
@@ -64,6 +64,6 @@ val Typography = Typography(
         fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
         lineHeight = 15.sp,
-        color = SoftMint
+        color = IceBlueText
     )
 )

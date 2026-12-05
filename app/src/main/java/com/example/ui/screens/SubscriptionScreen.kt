@@ -58,22 +58,21 @@ import com.example.core.AppConfig
 import com.example.data.PaymentMethod
 import com.example.data.SubscriptionPackage
 import com.example.data.UserSubscriptionState
-import com.example.ui.components.EmeraldCard
-import com.example.ui.components.EmeraldTextField
+import com.example.ui.components.SapphireCard
+import com.example.ui.components.SapphireTextField
 import com.example.ui.components.ShimmerGradientButton
 import com.example.ui.components.ShimmerSmallButton
-import com.example.ui.theme.BrightCyan
-import com.example.ui.theme.CardBorderEmerald
+import com.example.ui.theme.CardBorderSapphire
 import com.example.ui.theme.CrispWhite
 import com.example.ui.theme.DangerBg
 import com.example.ui.theme.DangerRed
-import com.example.ui.theme.EmeraldInputBg
-import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.EmeraldSlateCard
+import com.example.ui.theme.DeepSpaceNavyBg
+import com.example.ui.theme.ElectricBlue
+import com.example.ui.theme.IceBlueText
 import com.example.ui.theme.MonoFontFamily
-import com.example.ui.theme.ObsidianTealBg
-import com.example.ui.theme.SoftMint
-import com.example.ui.theme.WarningAmber
+import com.example.ui.theme.SapphireInputBg
+import com.example.ui.theme.SlateNavyCard
+import com.example.ui.theme.WarmGold
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -97,7 +96,7 @@ fun SubscriptionScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianTealBg)
+            .background(DeepSpaceNavyBg)
             .statusBarsPadding()
             .navigationBarsPadding(),
         contentAlignment = Alignment.TopCenter
@@ -124,7 +123,7 @@ fun SubscriptionScreen(
                     )
                     Text(
                         text = subState.email.ifEmpty { "Account Subscription" },
-                        color = SoftMint,
+                        color = IceBlueText,
                         fontSize = 12.sp
                     )
                 }
@@ -176,27 +175,26 @@ fun SubscriptionScreen(
 
             if (!actionMessage.isNullOrBlank()) {
                 Surface(
-                    color = EmeraldInputBg,
+                    color = SapphireInputBg,
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, EmeraldPrimary),
+                    border = BorderStroke(1.dp, ElectricBlue),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = actionMessage,
-                        color = SoftMint,
+                        color = IceBlueText,
                         fontSize = 13.sp,
                         modifier = Modifier.padding(12.dp)
                     )
                 }
             }
 
-            // Status + 30-Min Free Trial Card
-            EmeraldCard(modifier = Modifier.fillMaxWidth()) {
+            SapphireCard(modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Rounded.Schedule,
                         contentDescription = null,
-                        tint = if (subState.isActive) EmeraldPrimary else WarningAmber,
+                        tint = if (subState.isActive) ElectricBlue else WarmGold,
                         modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -215,7 +213,7 @@ fun SubscriptionScreen(
                     } else {
                         "Join our Telegram channel and stay 5+ seconds to unlock a one-time 30-Minute Free Trial."
                     },
-                    color = SoftMint,
+                    color = IceBlueText,
                     fontSize = 13.sp
                 )
                 Spacer(modifier = Modifier.height(12.dp))
@@ -235,10 +233,9 @@ fun SubscriptionScreen(
                 }
             }
 
-            // Dynamic Packages + Inline Activation Code box per package
             packages.forEach { pkg ->
                 val enteredCode = codeInputs[pkg.id].orEmpty()
-                EmeraldCard(modifier = Modifier.fillMaxWidth()) {
+                SapphireCard(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -254,20 +251,20 @@ fun SubscriptionScreen(
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = pkg.formattedPriceLine(),
-                                color = EmeraldPrimary,
+                                color = WarmGold,
                                 fontSize = 15.sp,
                                 fontFamily = MonoFontFamily,
                                 fontWeight = FontWeight.Bold
                             )
                         }
                         Surface(
-                            color = EmeraldInputBg,
+                            color = SapphireInputBg,
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, CardBorderEmerald)
+                            border = BorderStroke(1.dp, CardBorderSapphire)
                         ) {
                             Text(
                                 text = "${pkg.durationDays} Days",
-                                color = SoftMint,
+                                color = IceBlueText,
                                 fontSize = 12.sp,
                                 fontFamily = MonoFontFamily,
                                 fontWeight = FontWeight.Bold,
@@ -299,13 +296,13 @@ fun SubscriptionScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        EmeraldTextField(
+                        SapphireTextField(
                             value = enteredCode,
                             onValueChange = { codeInputs[pkg.id] = it },
                             label = "Activation Code",
                             placeholder = "Enter secret code",
                             leadingIcon = {
-                                Icon(Icons.Rounded.Key, contentDescription = null, tint = SoftMint, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.Key, contentDescription = null, tint = IceBlueText, modifier = Modifier.size(18.dp))
                             },
                             modifier = Modifier.weight(1f),
                             testTag = "code_input_${pkg.id}"
@@ -320,9 +317,8 @@ fun SubscriptionScreen(
                 }
             }
 
-            // Recent Payment Requests Status
             if (subState.pendingRequests.isNotEmpty()) {
-                EmeraldCard(modifier = Modifier.fillMaxWidth()) {
+                SapphireCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = "Recent Payment Requests",
                         color = CrispWhite,
@@ -340,15 +336,15 @@ fun SubscriptionScreen(
                         ) {
                             Text(
                                 text = "${req.packageName} (${req.method.uppercase()})",
-                                color = SoftMint,
+                                color = IceBlueText,
                                 fontSize = 13.sp
                             )
                             Text(
                                 text = req.status.uppercase(),
                                 color = when (req.status.lowercase()) {
-                                    "approved" -> EmeraldPrimary
+                                    "approved" -> ElectricBlue
                                     "rejected" -> DangerRed
-                                    else -> WarningAmber
+                                    else -> WarmGold
                                 },
                                 fontSize = 12.sp,
                                 fontFamily = MonoFontFamily,
@@ -364,7 +360,7 @@ fun SubscriptionScreen(
     selectedPkgForBuy?.let { pkg ->
         ModalBottomSheet(
             onDismissRequest = { selectedPkgForBuy = null },
-            containerColor = EmeraldSlateCard,
+            containerColor = SlateNavyCard,
             contentColor = CrispWhite
         ) {
             BuyNowPaymentSheet(
@@ -380,6 +376,7 @@ fun SubscriptionScreen(
     }
 }
 
+@Suppress("DEPRECATION")
 @Composable
 private fun BuyNowPaymentSheet(
     pkg: SubscriptionPackage,
@@ -419,7 +416,7 @@ private fun BuyNowPaymentSheet(
         )
         Text(
             text = pkg.formattedPriceLine(),
-            color = EmeraldPrimary,
+            color = WarmGold,
             fontSize = 15.sp,
             fontFamily = MonoFontFamily,
             fontWeight = FontWeight.Bold
@@ -456,9 +453,9 @@ private fun BuyNowPaymentSheet(
         }
 
         Surface(
-            color = EmeraldInputBg,
+            color = SapphireInputBg,
             shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, CardBorderEmerald),
+            border = BorderStroke(1.dp, CardBorderSapphire),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -467,7 +464,7 @@ private fun BuyNowPaymentSheet(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(text = targetLabel, color = SoftMint, fontSize = 11.sp)
+                    Text(text = targetLabel, color = IceBlueText, fontSize = 11.sp)
                     Text(
                         text = targetAccount,
                         color = CrispWhite,
@@ -478,7 +475,7 @@ private fun BuyNowPaymentSheet(
                     if (method == PaymentMethod.BINANCE) {
                         Text(
                             text = "Payable: $usdFormatted ($centsCount Cents)",
-                            color = BrightCyan,
+                            color = WarmGold,
                             fontSize = 12.sp,
                             fontFamily = MonoFontFamily
                         )
@@ -499,7 +496,7 @@ private fun BuyNowPaymentSheet(
         }
 
         if (method == PaymentMethod.BINANCE) {
-            EmeraldTextField(
+            SapphireTextField(
                 value = senderBinanceId,
                 onValueChange = { senderBinanceId = it },
                 label = "Your Binance ID",
@@ -526,7 +523,7 @@ private fun BuyNowPaymentSheet(
                 testTag = "pick_screenshot_button"
             )
         } else {
-            EmeraldTextField(
+            SapphireTextField(
                 value = senderNumber,
                 onValueChange = { senderNumber = it },
                 label = "Sender Mobile Number",
@@ -534,7 +531,7 @@ private fun BuyNowPaymentSheet(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 testTag = "sender_number_input"
             )
-            EmeraldTextField(
+            SapphireTextField(
                 value = trxId,
                 onValueChange = { trxId = it },
                 label = "Transaction ID (TrxID)",

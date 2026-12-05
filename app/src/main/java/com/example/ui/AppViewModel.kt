@@ -362,6 +362,39 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun trueServerNowMs(): Long = subRepo.trueServerNowMs()
 
+    fun connectNordVpnSocksPreset(host: String, username: String, password: String) {
+        val normalizedHost = host.trim().ifEmpty { "nl.socks.nordhold.net" }
+        val cfg = ProxyConfigModel(
+            enabled = true,
+            protocol = com.example.proxy.ProxyProtocol.SOCKS5,
+            host = normalizedHost,
+            port = 1080,
+            username = username.trim(),
+            password = password
+        )
+        saveAndApplyProxy(cfg)
+    }
+
+    fun openExternalVpnApp() {
+        val app = getApplication<Application>()
+        val pm = app.packageManager
+        val nordIntent = pm.getLaunchIntentForPackage("com.nordvpn.android")
+        val wgIntent = pm.getLaunchIntentForPackage("com.wireguard.android")
+        val targetIntent = (nordIntent ?: wgIntent ?: Intent(Settings.ACTION_VPN_SETTINGS)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { app.startActivity(targetIntent) }
+            .onFailure {
+                runCatching {
+                    app.startActivity(
+                        Intent(Settings.ACTION_VPN_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }.onFailure {
+                    _actionError.value = "Could not open VPN settings."
+                }
+            }
+    }
+
     fun openOverlaySettings() {
         val pkg = getApplication<Application>().packageName
         val intent = Intent(

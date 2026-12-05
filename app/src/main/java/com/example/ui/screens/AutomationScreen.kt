@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -45,13 +44,14 @@ import androidx.compose.ui.unit.sp
 import com.example.automation.EngineUiState
 import com.example.automation.WebTab
 import com.example.ui.components.ShimmerSmallButton
-import com.example.ui.theme.CardBorderEmerald
+import com.example.ui.theme.CardBorderSapphire
 import com.example.ui.theme.CrispWhite
-import com.example.ui.theme.EmeraldInputBg
-import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.DeepSpaceNavyBg
+import com.example.ui.theme.ElectricBlue
+import com.example.ui.theme.IceBlueText
 import com.example.ui.theme.MonoFontFamily
-import com.example.ui.theme.ObsidianTealBg
-import com.example.ui.theme.SoftMint
+import com.example.ui.theme.SapphireInputBg
+import com.example.ui.theme.WarmGold
 import kotlin.math.roundToInt
 
 @Composable
@@ -75,7 +75,7 @@ fun AutomationScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianTealBg)
+            .background(DeepSpaceNavyBg)
             .padding(horizontal = 8.dp, vertical = 6.dp)
     ) {
         // Compact 1-row 4 WebView tab pills
@@ -118,9 +118,9 @@ fun AutomationScreen(
             )
 
             Surface(
-                color = EmeraldInputBg,
+                color = SapphireInputBg,
                 shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, CardBorderEmerald),
+                border = BorderStroke(1.dp, CardBorderSapphire),
                 modifier = Modifier
                     .weight(1f)
                     .height(40.dp)
@@ -133,9 +133,9 @@ fun AutomationScreen(
                         value = urlInput,
                         onValueChange = { urlInput = it },
                         singleLine = true,
-                        cursorBrush = SolidColor(EmeraldPrimary),
+                        cursorBrush = SolidColor(ElectricBlue),
                         textStyle = TextStyle(
-                            color = SoftMint,
+                            color = IceBlueText,
                             fontSize = 12.sp,
                             fontFamily = MonoFontFamily
                         ),
@@ -193,14 +193,14 @@ fun AutomationScreen(
             ) {
                 Text(
                     text = "LIVE: ${engineState.phaseLabel}",
-                    color = EmeraldPrimary,
+                    color = ElectricBlue,
                     fontSize = 11.sp,
                     fontFamily = MonoFontFamily
                 )
                 if (engineState.watchTargetSeconds > 0) {
                     Text(
                         text = "WATCH ${engineState.watchElapsedSeconds}/${engineState.watchTargetSeconds}s",
-                        color = SoftMint,
+                        color = WarmGold,
                         fontSize = 11.sp,
                         fontFamily = MonoFontFamily
                     )
@@ -212,9 +212,9 @@ fun AutomationScreen(
 
         // Measured Live Web Viewport Placeholder (75%-85%+ screen height)
         Surface(
-            color = EmeraldInputBg,
+            color = SapphireInputBg,
             shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, CardBorderEmerald),
+            border = BorderStroke(1.dp, CardBorderSapphire),
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
@@ -226,7 +226,6 @@ fun AutomationScreen(
                     )
                 }
         ) {
-            // Persistent WebViewManager.containerFrame overlays this exact measured rect
             Spacer(modifier = Modifier.fillMaxSize())
         }
     }

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -64,35 +65,46 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.CardBorderEmerald
+import com.example.ui.theme.CardBorderSapphire
+import com.example.ui.theme.CobaltBlue
 import com.example.ui.theme.CrispWhite
+import com.example.ui.theme.DeepSapphire
 import com.example.ui.theme.DimSlateText
-import com.example.ui.theme.EmeraldDark
-import com.example.ui.theme.EmeraldInputBg
-import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.EmeraldSlateCard
+import com.example.ui.theme.ElectricBlue
+import com.example.ui.theme.IceBlueText
 import com.example.ui.theme.MonoFontFamily
-import com.example.ui.theme.OceanCyan
-import com.example.ui.theme.ShimmerHighlight
-import com.example.ui.theme.SoftMint
-import com.example.ui.theme.WarningAmber
+import com.example.ui.theme.RoyalBluePrimary
+import com.example.ui.theme.SapphireInputBg
+import com.example.ui.theme.ShimmerGoldCream
+import com.example.ui.theme.SlateNavyCard
+import com.example.ui.theme.WarmGold
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+// Electric Royal Blue -> Cobalt -> Deep Sapphire gradient applied STRICTLY to all buttons
 val ButtonGradientBrush: Brush = Brush.horizontalGradient(
     colors = listOf(
-        EmeraldPrimary,
-        EmeraldDark,
-        OceanCyan
+        ElectricBlue,
+        CobaltBlue,
+        DeepSapphire
+    )
+)
+
+// Sapphire -> Gold gradient strictly for progress indicator bar
+val WatchProgressGradientBrush: Brush = Brush.horizontalGradient(
+    colors = listOf(
+        RoyalBluePrimary,
+        ElectricBlue,
+        WarmGold
     )
 )
 
 @Composable
-fun EmeraldCard(
+fun SapphireCard(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 18.dp,
-    borderColor: Color = CardBorderEmerald,
-    containerColor: Color = EmeraldSlateCard,
+    borderColor: Color = CardBorderSapphire,
+    containerColor: Color = SlateNavyCard,
     contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -108,6 +120,32 @@ fun EmeraldCard(
             modifier = Modifier.padding(contentPadding),
             content = content
         )
+    }
+}
+
+@Composable
+fun SapphireProgressBar(
+    progress: Float,
+    modifier: Modifier = Modifier,
+    height: Dp = 9.dp
+) {
+    val clamped = progress.coerceIn(0f, 1f)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+            .clip(CircleShape)
+            .background(SapphireInputBg)
+    ) {
+        if (clamped > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(clamped)
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(WatchProgressGradientBrush)
+            )
+        }
     }
 }
 
@@ -134,7 +172,7 @@ fun ShimmerGradientButton(
         initialValue = -0.6f,
         targetValue = 1.6f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2400, easing = LinearEasing),
+            animation = tween(durationMillis = 2300, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "shimmer_x"
@@ -151,7 +189,7 @@ fun ShimmerGradientButton(
                 scaleX = scale
                 scaleY = scale
             }
-            .alpha(if (enabled) 1f else 0.52f)
+            .alpha(if (enabled) 1f else 0.50f)
             .clip(shape)
             .background(ButtonGradientBrush, shape)
             .drawWithContent {
@@ -165,7 +203,7 @@ fun ShimmerGradientButton(
                         brush = Brush.linearGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                ShimmerHighlight.copy(alpha = 0.22f),
+                                ShimmerGoldCream.copy(alpha = 0.22f),
                                 Color.Transparent
                             ),
                             start = Offset(startX - gleamWidth, 0f),
@@ -176,7 +214,7 @@ fun ShimmerGradientButton(
             }
             .clickable(
                 interactionSource = interactionSource,
-                indication = ripple(color = ShimmerHighlight),
+                indication = ripple(color = ShimmerGoldCream),
                 enabled = enabled && !isLoading,
                 role = Role.Button,
                 onClick = onClick
@@ -222,7 +260,7 @@ fun ShimmerSmallButton(
         initialValue = -0.6f,
         targetValue = 1.6f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2400, easing = LinearEasing),
+            animation = tween(durationMillis = 2300, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "small_shimmer_x"
@@ -238,7 +276,7 @@ fun ShimmerSmallButton(
                 scaleX = scale
                 scaleY = scale
             }
-            .alpha(if (!enabled) 0.50f else if (selected) 1f else 0.72f)
+            .alpha(if (!enabled) 0.48f else if (selected) 1f else 0.72f)
             .clip(shape)
             .background(ButtonGradientBrush, shape)
             .drawWithContent {
@@ -252,7 +290,7 @@ fun ShimmerSmallButton(
                         brush = Brush.linearGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                ShimmerHighlight.copy(alpha = 0.22f),
+                                ShimmerGoldCream.copy(alpha = 0.22f),
                                 Color.Transparent
                             ),
                             start = Offset(startX - gleamWidth, 0f),
@@ -263,7 +301,7 @@ fun ShimmerSmallButton(
             }
             .clickable(
                 interactionSource = interactionSource,
-                indication = ripple(color = ShimmerHighlight),
+                indication = ripple(color = ShimmerGoldCream),
                 enabled = enabled,
                 role = Role.Button,
                 onClick = onClick
@@ -277,16 +315,20 @@ fun ShimmerSmallButton(
         ) {
             if (leadingIcon != null) {
                 leadingIcon()
-                Spacer(modifier = Modifier.width(6.dp))
+                if (text.isNotEmpty()) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
             }
-            Text(
-                text = text,
-                color = CrispWhite,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            if (text.isNotEmpty()) {
+                Text(
+                    text = text,
+                    color = CrispWhite,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -310,7 +352,7 @@ fun HoldToStopShimmerButton(
         initialValue = -0.6f,
         targetValue = 1.6f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2400, easing = LinearEasing),
+            animation = tween(durationMillis = 2300, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "hold_shimmer_x"
@@ -340,7 +382,7 @@ fun HoldToStopShimmerButton(
                         brush = Brush.linearGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                ShimmerHighlight.copy(alpha = 0.22f),
+                                ShimmerGoldCream.copy(alpha = 0.22f),
                                 Color.Transparent
                             ),
                             start = Offset(startX - gleamWidth, 0f),
@@ -392,15 +434,15 @@ fun HoldToStopShimmerButton(
                     .fillMaxWidth()
                     .height(4.dp)
                     .clip(CircleShape),
-                color = WarningAmber,
-                trackColor = EmeraldInputBg
+                color = WarmGold,
+                trackColor = SapphireInputBg
             )
         }
     }
 }
 
 @Composable
-fun EmeraldTextField(
+fun SapphireTextField(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
@@ -433,16 +475,16 @@ fun EmeraldTextField(
         keyboardActions = keyboardActions,
         shape = RoundedCornerShape(14.dp),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = EmeraldInputBg,
-            unfocusedContainerColor = EmeraldInputBg,
-            disabledContainerColor = EmeraldInputBg.copy(alpha = 0.6f),
-            focusedBorderColor = EmeraldPrimary,
-            unfocusedBorderColor = CardBorderEmerald,
-            focusedLabelColor = SoftMint,
+            focusedContainerColor = SapphireInputBg,
+            unfocusedContainerColor = SapphireInputBg,
+            disabledContainerColor = SapphireInputBg.copy(alpha = 0.6f),
+            focusedBorderColor = ElectricBlue,
+            unfocusedBorderColor = CardBorderSapphire,
+            focusedLabelColor = IceBlueText,
             unfocusedLabelColor = DimSlateText,
             focusedTextColor = CrispWhite,
             unfocusedTextColor = CrispWhite,
-            cursorColor = EmeraldPrimary
+            cursorColor = ElectricBlue
         )
     )
 }
@@ -450,14 +492,14 @@ fun EmeraldTextField(
 @Composable
 fun PulsingStatusDot(
     active: Boolean,
-    activeColor: Color = EmeraldPrimary,
+    activeColor: Color = ElectricBlue,
     idleColor: Color = DimSlateText,
     modifier: Modifier = Modifier
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "pulse_dot")
     val pulseScale by infiniteTransition.animateFloat(
         initialValue = 0.85f,
-        targetValue = 1.30f,
+        targetValue = 1.32f,
         animationSpec = infiniteRepeatable(
             animation = tween(900),
             repeatMode = RepeatMode.Reverse
@@ -470,7 +512,7 @@ fun PulsingStatusDot(
     )
     Box(
         modifier = modifier
-            .size(12.dp)
+            .size(11.dp)
             .graphicsLayer {
                 if (active) {
                     scaleX = pulseScale

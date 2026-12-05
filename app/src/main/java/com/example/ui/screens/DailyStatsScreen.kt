@@ -21,16 +21,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.DailyStatsSnapshot
-import com.example.ui.components.EmeraldCard
+import com.example.ui.components.SapphireCard
 import com.example.ui.components.ShimmerSmallButton
-import com.example.ui.theme.BrightCyan
-import com.example.ui.theme.CardBorderEmerald
+import com.example.ui.theme.CardBorderSapphire
 import com.example.ui.theme.CrispWhite
-import com.example.ui.theme.EmeraldInputBg
-import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.ElectricBlue
+import com.example.ui.theme.IceBlueText
 import com.example.ui.theme.MonoFontFamily
-import com.example.ui.theme.SoftMint
-import com.example.ui.theme.WarningAmber
+import com.example.ui.theme.SapphireInputBg
+import com.example.ui.theme.WarmGold
 import java.util.Locale
 
 @Composable
@@ -57,23 +56,23 @@ fun DailyStatsScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            EmeraldCard(modifier = Modifier.weight(1f)) {
-                Text("YT COMPLETED", color = SoftMint, fontSize = 11.sp, fontFamily = MonoFontFamily)
+            SapphireCard(modifier = Modifier.weight(1f)) {
+                Text("YT COMPLETED", color = IceBlueText, fontSize = 11.sp, fontFamily = MonoFontFamily)
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "${stats.ytCompleted}",
-                    color = EmeraldPrimary,
+                    color = ElectricBlue,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = MonoFontFamily
                 )
             }
-            EmeraldCard(modifier = Modifier.weight(1f)) {
-                Text("TODAY EARNINGS", color = SoftMint, fontSize = 11.sp, fontFamily = MonoFontFamily)
+            SapphireCard(modifier = Modifier.weight(1f)) {
+                Text("TODAY EARNINGS", color = IceBlueText, fontSize = 11.sp, fontFamily = MonoFontFamily)
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = String.format(Locale.US, "%.2f ₽", stats.earningsRub),
-                    color = BrightCyan,
+                    color = WarmGold,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = MonoFontFamily
@@ -85,8 +84,8 @@ fun DailyStatsScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            EmeraldCard(modifier = Modifier.weight(1f)) {
-                Text("LIVE BALANCE", color = SoftMint, fontSize = 11.sp, fontFamily = MonoFontFamily)
+            SapphireCard(modifier = Modifier.weight(1f)) {
+                Text("LIVE BALANCE", color = IceBlueText, fontSize = 11.sp, fontFamily = MonoFontFamily)
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = stats.lastBalance,
@@ -96,12 +95,12 @@ fun DailyStatsScreen(
                     fontFamily = MonoFontFamily
                 )
             }
-            EmeraldCard(modifier = Modifier.weight(1f)) {
-                Text("CAPTCHA HITS", color = SoftMint, fontSize = 11.sp, fontFamily = MonoFontFamily)
+            SapphireCard(modifier = Modifier.weight(1f)) {
+                Text("CAPTCHA HITS", color = IceBlueText, fontSize = 11.sp, fontFamily = MonoFontFamily)
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "${stats.captchaHits}",
-                    color = WarningAmber,
+                    color = WarmGold,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = MonoFontFamily
@@ -113,8 +112,8 @@ fun DailyStatsScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            EmeraldCard(modifier = Modifier.weight(1f)) {
-                Text("ACTIVE TIME", color = SoftMint, fontSize = 11.sp, fontFamily = MonoFontFamily)
+            SapphireCard(modifier = Modifier.weight(1f)) {
+                Text("ACTIVE TIME", color = IceBlueText, fontSize = 11.sp, fontFamily = MonoFontFamily)
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = formatDuration(stats.activeSeconds),
@@ -124,12 +123,12 @@ fun DailyStatsScreen(
                     fontFamily = MonoFontFamily
                 )
             }
-            EmeraldCard(modifier = Modifier.weight(1f)) {
-                Text("SURF DONE", color = SoftMint, fontSize = 11.sp, fontFamily = MonoFontFamily)
+            SapphireCard(modifier = Modifier.weight(1f)) {
+                Text("SURF DONE", color = IceBlueText, fontSize = 11.sp, fontFamily = MonoFontFamily)
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "${stats.surfCompleted} (Soon)",
-                    color = SoftMint,
+                    color = IceBlueText,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = MonoFontFamily
@@ -137,7 +136,7 @@ fun DailyStatsScreen(
             }
         }
 
-        EmeraldCard(modifier = Modifier.fillMaxWidth()) {
+        SapphireCard(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -157,9 +156,9 @@ fun DailyStatsScreen(
             }
             Spacer(modifier = Modifier.height(10.dp))
             Surface(
-                color = EmeraldInputBg,
+                color = SapphireInputBg,
                 shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, CardBorderEmerald),
+                border = BorderStroke(1.dp, CardBorderSapphire),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -169,7 +168,7 @@ fun DailyStatsScreen(
                     if (consoleLogs.isEmpty()) {
                         Text(
                             text = "No logs recorded yet.",
-                            color = SoftMint,
+                            color = IceBlueText,
                             fontFamily = MonoFontFamily,
                             fontSize = 12.sp
                         )
@@ -177,7 +176,7 @@ fun DailyStatsScreen(
                         consoleLogs.takeLast(40).forEach { line ->
                             Text(
                                 text = line,
-                                color = SoftMint,
+                                color = if (line.contains("Error", true) || line.contains("CAPTCHA", true)) WarmGold else IceBlueText,
                                 fontFamily = MonoFontFamily,
                                 fontSize = 11.sp
                             )

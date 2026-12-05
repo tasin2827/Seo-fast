@@ -71,7 +71,7 @@ class WebViewManager(appContext: Context) {
             return false
         }
     }.apply {
-        setBackgroundColor(Color.parseColor("#050E0D"))
+        setBackgroundColor(Color.parseColor("#050814"))
     }
 
     private val _selectedTab = MutableStateFlow(WebTab.YT_MAIN)
@@ -139,7 +139,7 @@ class WebViewManager(appContext: Context) {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun configureCommonSettings(wv: WebView, multiWindow: Boolean) {
-        wv.setBackgroundColor(Color.parseColor("#050E0D"))
+        wv.setBackgroundColor(Color.parseColor("#050814"))
         val settings = wv.settings
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true

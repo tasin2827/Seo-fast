@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/sf_autopro_icon_1796468193994"
+        android:drawable="@drawable/sf_autopro_sapphire_icon"
         android:gravity="center" />
 </layer-list>

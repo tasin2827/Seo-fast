@@ -38,23 +38,29 @@ object SeoFastJsScripts {
     """
 
     /**
-     * STATE 1 & 2:
-     * 1) Checks if readyState === 'complete' and whether login form is shown.
-     * 2) Scrapes top-right balance badge.
-     * 3) Strictly locates the 'Просмотр видео YouTube' heading and finds ONLY the FIRST
-     *    available video task row BELOW it (ignoring top pinned tasks like '[Задание] 2 руб.' or Package Install!).
-     * 4) Parses timer /\b(\d+)\s*(?:сек|sec)\b/i and clicks the blue clickable title link ONCE.
+     * STATE 1 & 2 (Structure-Based Row Finder — NO fragile class names or parent banner wrapper needed):
+     * 1) Checks login state & scrapes top-right balance badge.
+     * 2) Scans ALL visible compact rows (tr, div, li; height 25px-195px, width > 200px) that match:
+     *    - /\bID:\s*\d+/i
+     *    - /\b(\d+)\s*(?:сек|sec)\b/i
+     *    - Does NOT contain 'Установка приложений', 'Package Install', or '[Задание]'
+     *    - Contains no nested matching task rows (prevents matching outer container wrappers)
+     * 3) Counts all matching rows (`rowCount`) and clicks ONLY the FIRST row's title link ONCE
+     *    (supports both short numeric titles like '2221'/'423' and full text titles).
      */
     const val FIND_AND_CLICK_FIRST_YT_TASK_JS = """
         (function() {
             try {
                 var href = (window.location.href || '').toLowerCase();
                 var passInput = document.querySelector('input[type="password"]');
-                if (href.indexOf('login') !== -1 || href.indexOf('auth') !== -1 || (passInput && passInput.getBoundingClientRect().height > 0)) {
-                    return JSON.stringify({ status: 'login' });
+                var passVisible = false;
+                if (passInput) {
+                    var pr = passInput.getBoundingClientRect();
+                    var pst = window.getComputedStyle(passInput);
+                    passVisible = pr.height > 0 && pr.width > 0 && pst.display !== 'none' && pst.visibility !== 'hidden';
                 }
 
-                // Scrape top-right balance badge (strictly header/balance elements first)
+                // Scrape top-right balance badge
                 var balance = '';
                 var balEls = document.querySelectorAll('#main_balans, .balans, [class*="balans"], [class*="balance"], a[href*="money"], header b, header span, .topbar b, .user_info b');
                 for (var b = 0; b < balEls.length; b++) {
@@ -65,91 +71,122 @@ object SeoFastJsScripts {
                     }
                 }
 
-                // Locate the 'Просмотр видео YouTube' section header strictly
-                var headerEl = null;
-                var allEls = document.querySelectorAll('h1, h2, h3, h4, div, span, td, th, p, b, strong');
-                for (var i = 0; i < allEls.length; i++) {
-                    var el = allEls[i];
-                    var txt = (el.innerText || el.textContent || '').trim();
-                    if (txt.length > 0 && txt.length <= 80 && /Просмотр\s+видео\s+YouTube/i.test(txt)) {
-                        var rect = el.getBoundingClientRect();
-                        if (rect.width > 0 && rect.height > 0) {
-                            headerEl = el;
+                var idRegex = /\bID:\s*\d+/i;
+                var secRegex = /\b(\d+)\s*(?:сек|sec)\.?\b/i;
+                function isExcludedTask(txt) {
+                    return /Установка\s+приложений/i.test(txt) ||
+                           /Package\s+Install/i.test(txt) ||
+                           /\[Задание\]/i.test(txt);
+                }
+
+                var allCandidates = document.querySelectorAll('tr, div, li');
+                var matchedRows = [];
+                for (var i = 0; i < allCandidates.length; i++) {
+                    var row = allCandidates[i];
+                    var rRect = row.getBoundingClientRect();
+                    if (rRect.width < 200 || rRect.height < 25 || rRect.height > 195) continue;
+
+                    var st = window.getComputedStyle(row);
+                    if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity) === 0) continue;
+
+                    var rowText = (row.innerText || '').trim();
+                    if (!rowText || rowText.length > 600) continue;
+                    if (isExcludedTask(rowText)) continue;
+                    if (!idRegex.test(rowText)) continue;
+                    var secMatch = rowText.match(secRegex);
+                    if (!secMatch) continue;
+
+                    // Skip outer container wrappers that contain a smaller matching YouTube task row
+                    var hasChildMatch = false;
+                    var descendants = row.querySelectorAll('tr, div, li');
+                    for (var d = 0; d < descendants.length; d++) {
+                        var child = descendants[d];
+                        var cr = child.getBoundingClientRect();
+                        if (cr.width >= 200 && cr.height >= 25 && cr.height <= 195) {
+                            var ct = (child.innerText || '').trim();
+                            if (ct && !isExcludedTask(ct) && idRegex.test(ct) && secRegex.test(ct)) {
+                                hasChildMatch = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (hasChildMatch) continue;
+
+                    matchedRows.push({ el: row, rect: rRect, seconds: parseInt(secMatch[1], 10) });
+                }
+
+                if (matchedRows.length === 0) {
+                    if (href.indexOf('login') !== -1 || href.indexOf('auth') !== -1 || passVisible) {
+                        return JSON.stringify({ status: 'login', rowCount: 0, balance: balance });
+                    }
+                    return JSON.stringify({
+                        status: document.readyState === 'complete' ? 'empty' : 'loading',
+                        rowCount: 0,
+                        balance: balance
+                    });
+                }
+
+                var first = matchedRows[0];
+                var firstRow = first.el;
+                var firstRect = first.rect;
+                var seconds = isNaN(first.seconds) || first.seconds <= 0 ? 20 : first.seconds;
+
+                // Pick clickable title link on the left/main column (allows numeric titles like '2221', '423')
+                var links = firstRow.querySelectorAll('a, span[onclick], div[onclick], [role="button"]');
+                var chosenLink = null;
+                for (var k = 0; k < links.length; k++) {
+                    var lk = links[k];
+                    var lr = lk.getBoundingClientRect();
+                    if (lr.width <= 4 || lr.height <= 4) continue;
+                    var lText = (lk.innerText || '').trim();
+                    var onclk = (lk.getAttribute('onclick') || '').toLowerCase();
+                    var lhref = (lk.getAttribute('href') || '').toLowerCase();
+                    if (!lText) continue;
+                    if (/^(жалоб|скрыть|report|hide|vip|premium|new|\?|!|x)$/i.test(lText)) continue;
+                    if (/^\[\d+\]$/.test(lText) || /\bID:\s*\d+/i.test(lText)) continue;
+                    if (/балл|бонус|руб\.?|сек\.?/i.test(lText) && lText.length < 28) continue;
+                    if (onclk.indexOf('zhalob') !== -1 || onclk.indexOf('hide') !== -1 || lhref.indexOf('zhalob') !== -1) continue;
+                    // Ignore tiny right-side counters/icons when left-side title links exist
+                    if (lr.left > firstRect.left + firstRect.width * 0.72 && chosenLink !== null) continue;
+                    chosenLink = lk;
+                    break;
+                }
+
+                // Fallback: if no dedicated link tag matched, click left-most text link
+                if (!chosenLink && links.length > 0) {
+                    for (var m = 0; m < links.length; m++) {
+                        var fb = links[m];
+                        var fr = fb.getBoundingClientRect();
+                        if (fr.width > 6 && fr.height > 6 && fr.left < firstRect.left + firstRect.width * 0.65) {
+                            chosenLink = fb;
                             break;
                         }
                     }
                 }
 
-                if (!headerEl) {
+                if (chosenLink) {
+                    var title = (chosenLink.innerText || '').trim();
+                    chosenLink.scrollIntoView({ block: 'center', behavior: 'instant' });
+                    var tr = chosenLink.getBoundingClientRect();
+                    chosenLink.click();
                     return JSON.stringify({
-                        status: document.readyState === 'complete' ? 'no_header' : 'loading',
-                        balance: balance
+                        status: 'clicked',
+                        rowCount: matchedRows.length,
+                        seconds: seconds,
+                        title: title.substring(0, 80),
+                        balance: balance,
+                        cx: tr.left + tr.width / 2.0,
+                        cy: tr.top + tr.height / 2.0
                     });
-                }
-
-                var headerRect = headerEl.getBoundingClientRect();
-                var headerBottom = headerRect.bottom;
-
-                // Scan candidate rows strictly BELOW headerEl (skip wrappers containing headerEl)
-                var secRegex = /\b(\d+)\s*(?:сек|sec)\.?\b/i;
-                var candidates = document.querySelectorAll('tr, div.work_serf, div[id*="youtube"], div[id*="res_"], div[class*="work"], li');
-                for (var r = 0; r < candidates.length; r++) {
-                    var row = candidates[r];
-                    if (row === headerEl || row.contains(headerEl)) continue;
-                    if (headerEl.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_PRECEDING) continue;
-                    // Skip outer container rows that hold nested task rows
-                    if (row.querySelector('tr, div[id*="res_"], div.work_serf')) continue;
-
-                    var rRect = row.getBoundingClientRect();
-                    if (rRect.width <= 0 || rRect.height <= 0 || rRect.height > 220) continue;
-                    if (rRect.top < headerBottom - 4) continue;
-
-                    var rowText = (row.innerText || '').trim();
-                    if (!rowText) continue;
-                    if (/\[Задание\]/i.test(rowText) || /Package\s+Install/i.test(rowText)) continue;
-
-                    var secMatch = rowText.match(secRegex);
-                    if (!secMatch) continue;
-                    var seconds = parseInt(secMatch[1], 10);
-                    if (isNaN(seconds) || seconds <= 0) continue;
-
-                    // Find the blue clickable title link inside this row
-                    var links = row.querySelectorAll('a, span[onclick], div[onclick]');
-                    var chosenLink = null;
-                    for (var k = 0; k < links.length; k++) {
-                        var lk = links[k];
-                        var lr = lk.getBoundingClientRect();
-                        if (lr.width <= 4 || lr.height <= 4) continue;
-                        var lText = (lk.innerText || '').trim();
-                        var onclk = (lk.getAttribute('onclick') || '').toLowerCase();
-                        var lhref = (lk.getAttribute('href') || '').toLowerCase();
-                        if (!lText) continue;
-                        if (/^(жалоб|скрыть|report|hide|vip|premium|new|\?|!|x)$/i.test(lText)) continue;
-                        if (/балл|бонус|руб\.?|сек\.?|^\[?\d+\]?$/i.test(lText) && lText.length < 24) continue;
-                        if (onclk.indexOf('zhalob') !== -1 || onclk.indexOf('hide') !== -1 || lhref.indexOf('zhalob') !== -1) continue;
-                        chosenLink = lk;
-                        break;
-                    }
-
-                    if (chosenLink) {
-                        var title = (chosenLink.innerText || '').trim();
-                        chosenLink.scrollIntoView({ block: 'center', behavior: 'instant' });
-                        chosenLink.click();
-                        return JSON.stringify({
-                            status: 'clicked',
-                            seconds: seconds,
-                            title: title.substring(0, 80),
-                            balance: balance
-                        });
-                    }
                 }
 
                 return JSON.stringify({
                     status: 'empty',
+                    rowCount: matchedRows.length,
                     balance: balance
                 });
             } catch (err) {
-                return JSON.stringify({ status: 'error', message: String(err) });
+                return JSON.stringify({ status: 'error', message: String(err), rowCount: 0 });
             }
         })();
     """
@@ -158,7 +195,7 @@ object SeoFastJsScripts {
      * STATE 3: Ultra-fast detection & synchronous click of the moving purple/magenta circle
      * inside the inline 'Кликните по кружочку...' box.
      * Clicks synchronously inside the SAME JS call AND returns rect center (cx, cy)
-     * for instant native MotionEvent fallback if tab 2 hasn't opened within 400ms.
+     * for instant native MotionEvent retry/fallback while the circle is moving.
      */
     const val DETECT_AND_CLICK_CIRCLE_JS = """
         (function(shouldClick) {
@@ -200,7 +237,7 @@ object SeoFastJsScripts {
 
                 if (!barEl) return JSON.stringify({ found: false });
 
-                // If barEl is a narrow centered text span/bold tag inside a wider magenta bar, promote to the full bar
+                // Promote narrow centered text span/bold tag up to the full magenta header bar
                 for (var up = 0; up < 3 && barEl.parentElement; up++) {
                     var p = barEl.parentElement;
                     var pTxt = (p.innerText || '').trim();
@@ -232,11 +269,11 @@ object SeoFastJsScripts {
                     var c = items[k];
                     if (c === barEl || c.contains(barEl)) continue;
                     var cr = c.getBoundingClientRect();
-                    if (cr.width < 12 || cr.width > 64 || cr.height < 12 || cr.height > 64) continue;
-                    if (Math.abs(cr.width - cr.height) > 10) continue;
-                    // Must sit horizontally within the magenta verification box and below the magenta header
+                    if (cr.width < 12 || cr.width > 60 || cr.height < 12 || cr.height > 60) continue;
+                    if (Math.abs(cr.width - cr.height) > 12) continue;
+                    // Must sit horizontally within the verification box and below the magenta header
                     if (cr.left < barRect.left - 12 || cr.right > barRect.right + 12) continue;
-                    if (cr.top < barRect.bottom - 6 || cr.bottom > barRect.bottom + 140) continue;
+                    if (cr.top < barRect.bottom - 6 || cr.bottom > barRect.bottom + 150) continue;
 
                     var cst = window.getComputedStyle(c);
                     if (cst.display === 'none' || cst.visibility === 'hidden' || parseFloat(cst.opacity) === 0) continue;
@@ -293,7 +330,7 @@ object SeoFastJsScripts {
     """
 
     /**
-     * STATE 4 (Tab 2): Click Video Play Button (handles direct <video> OR cross-origin <iframe> center).
+     * STATE 4 (Tab 2): Click Video Play Button (handles direct <video> OR cross-origin YouTube <iframe> center).
      */
     const val PLAY_VIDEO_OR_LOCATE_IFRAME_JS = """
         (function() {
@@ -319,7 +356,7 @@ object SeoFastJsScripts {
                     var fr = iframes[i];
                     var src = (fr.getAttribute('src') || '').toLowerCase();
                     var rect = fr.getBoundingClientRect();
-                    if (rect.width < 120 || rect.height < 90) continue;
+                    if (rect.width < 180 || rect.height < 120) continue;
                     var area = rect.width * rect.height;
                     if (src.indexOf('youtube') !== -1 || src.indexOf('youtu.be') !== -1 || src.indexOf('player') !== -1 || area > bestArea) {
                         bestArea = area;
@@ -391,32 +428,32 @@ object SeoFastJsScripts {
     """
 
     /**
-     * STATE 5 (Tab 2): Look in top header area (0px-115px) for 'Смотреть следующее видео'
+     * STATE 5 (Tab 2): Look in top header area (0px-130px) ONLY for 'Смотреть следующее видео'
      * and click ONCE ONLY (never double-click to avoid 'Ошибка запроса').
      */
     const val CLICK_TOP_NEXT_VIDEO_BAR_JS = """
         (function() {
             try {
+                var bodyTxt = (document.body ? document.body.innerText : '') || '';
+                var errorShown = /Ошибка\s+запроса/i.test(bodyTxt);
+                if (errorShown) {
+                    return JSON.stringify({ clicked: false, waiting: false, errorShown: true });
+                }
+
                 var candidates = document.querySelectorAll('a, button, div, span, input[type="button"], input[type="submit"]');
                 var best = null;
-                var errorShown = false;
-                var bodyTxt = (document.body ? document.body.innerText : '') || '';
-                if (/Ошибка\s+запроса/i.test(bodyTxt)) {
-                    errorShown = true;
-                }
 
                 for (var i = 0; i < candidates.length; i++) {
                     var el = candidates[i];
                     var rect = el.getBoundingClientRect();
                     if (rect.width < 40 || rect.height < 16) continue;
-                    if (rect.top < 0 || rect.top > 115) continue;
+                    if (rect.top < 0 || rect.top > 130) continue;
 
                     var txt = (el.innerText || el.value || '').trim();
                     if (!txt) continue;
 
                     if (/Смотреть\s+следующее\s+видео/i.test(txt) || /следующее\s+видео/i.test(txt) || /Подтвердить\s+просмотр/i.test(txt)) {
                         best = el;
-                        // Prefer exact clickable anchor/button if nested
                         if (el.tagName === 'A' || el.tagName === 'BUTTON' || el.hasAttribute('onclick')) break;
                     }
                 }
@@ -433,7 +470,7 @@ object SeoFastJsScripts {
                         clicked: true,
                         cx: r.left + r.width / 2.0,
                         cy: r.top + r.height / 2.0,
-                        errorShown: errorShown
+                        errorShown: false
                     });
                 }
 
@@ -441,9 +478,9 @@ object SeoFastJsScripts {
                 var topTimer = false;
                 for (var j = 0; j < candidates.length; j++) {
                     var tr = candidates[j].getBoundingClientRect();
-                    if (tr.top >= 0 && tr.top <= 115 && tr.width > 10 && tr.height > 10) {
+                    if (tr.top >= 0 && tr.top <= 130 && tr.width > 10 && tr.height > 10) {
                         var ttxt = (candidates[j].innerText || '').trim();
-                        if (/^\d{1,3}$/.test(ttxt) || /осталось|wait|секунд/i.test(ttxt)) {
+                        if (/^\d{1,3}$/.test(ttxt) || /осталось|wait|секунд|ждите/i.test(ttxt)) {
                             topTimer = true;
                             break;
                         }
@@ -453,7 +490,7 @@ object SeoFastJsScripts {
                 return JSON.stringify({
                     clicked: false,
                     waiting: topTimer,
-                    errorShown: errorShown
+                    errorShown: false
                 });
             } catch (e) {
                 return JSON.stringify({ clicked: false, error: String(e) });
@@ -499,14 +536,12 @@ object SeoFastJsScripts {
                     }
                 }
 
-                // Textual challenge check (explicitly excluding 'кружоч')
                 var bodyText = (document.body ? document.body.innerText : '') || '';
                 if (/кружоч/i.test(bodyText)) {
                     return JSON.stringify({ detected: false });
                 }
 
                 if (/checking\s+your\s+browser|verify\s+you\s+are\s+human|я\s+не\s+робот|введите\s+капчу|подтвердите,\s+что\s+вы\s+не\s+робот/i.test(bodyText)) {
-                    // Make sure it's not a tiny footer text
                     var title = (document.title || '').toLowerCase();
                     if (title.indexOf('just a moment') !== -1 || title.indexOf('attention required') !== -1 || bodyText.length < 2500) {
                         return JSON.stringify({ detected: true, kind: 'text_challenge' });

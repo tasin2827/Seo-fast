@@ -54,9 +54,9 @@ import com.example.ui.screens.SubscriptionScreen
 import com.example.ui.theme.CrispWhite
 import com.example.ui.theme.DangerBg
 import com.example.ui.theme.DangerRed
-import com.example.ui.theme.ObsidianTealBg
+import com.example.ui.theme.DeepSpaceNavyBg
+import com.example.ui.theme.IceBlueText
 import com.example.ui.theme.SfAutoProTheme
-import com.example.ui.theme.SoftMint
 
 class MainActivity : ComponentActivity() {
 
@@ -130,7 +130,7 @@ class MainActivity : ComponentActivity() {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(ObsidianTealBg)
+                            .background(DeepSpaceNavyBg)
                             .padding(24.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -160,7 +160,7 @@ class MainActivity : ComponentActivity() {
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
                                     text = integrityError.orEmpty(),
-                                    color = SoftMint,
+                                    color = IceBlueText,
                                     fontSize = 14.sp,
                                     textAlign = TextAlign.Center
                                 )
