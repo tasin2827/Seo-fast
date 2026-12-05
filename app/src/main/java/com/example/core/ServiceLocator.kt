@@ -1,5 +1,6 @@
 package com.example.core
 
+import android.annotation.SuppressLint
 import android.content.Context
 import com.example.audio.CaptchaAlarmManager
 import com.example.automation.SeoFastYouTubeEngine
@@ -9,6 +10,7 @@ import com.example.data.StatsRepository
 import com.example.data.SubscriptionRepository
 import com.example.proxy.ProxyManager
 
+@SuppressLint("StaticFieldLeak")
 object ServiceLocator {
 
     @Volatile
