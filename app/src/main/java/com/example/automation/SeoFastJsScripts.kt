@@ -38,15 +38,14 @@ object SeoFastJsScripts {
     """
 
     /**
-     * STATE 1 & 2 (Structure-Based Row Finder — NO fragile class names or parent banner wrapper needed):
-     * 1) Checks login state & scrapes top-right balance badge.
-     * 2) Scans ALL visible compact rows (tr, div, li; height 25px-195px, width > 200px) that match:
-     *    - /\bID:\s*\d+/i
-     *    - /\b(\d+)\s*(?:сек|sec)\b/i
-     *    - Does NOT contain 'Установка приложений', 'Package Install', or '[Задание]'
-     *    - Contains no nested matching task rows (prevents matching outer container wrappers)
-     * 3) Counts all matching rows (`rowCount`) and clicks ONLY the FIRST row's title link ONCE
-     *    (supports both short numeric titles like '2221'/'423' and full text titles).
+     * STATE 1 & 2 (Bottom-Up ID: Anchor Finder — 100% CSS-Independent):
+     * 1) Walks all leaf/small elements matching /ID:\s*\d{4,}/i.
+     * 2) Walks up 1..5 parentElement levels to find the smallest ancestor <tr> or <div> whose
+     *    innerText also contains /(\d+)\s*(?:сек|sec)/i, excludes pinned app-install tasks,
+     *    and has bounding height in (20px, 320px).
+     * 3) Deduplicates matched rows and locates the blue clickable task title in the left 70%
+     *    above the ID: line (ignoring right-side i / ! / icon buttons and metadata).
+     * 4) Scrolls title into viewport center, clicks ONCE, and returns {found, seconds, title, x, y}.
      */
     const val FIND_AND_CLICK_FIRST_YT_TASK_JS = """
         (function() {
@@ -71,122 +70,244 @@ object SeoFastJsScripts {
                     }
                 }
 
-                var idRegex = /\bID:\s*\d+/i;
-                var secRegex = /\b(\d+)\s*(?:сек|sec)\.?\b/i;
-                function isExcludedTask(txt) {
-                    return /Установка\s+приложений/i.test(txt) ||
-                           /Package\s+Install/i.test(txt) ||
-                           /\[Задание\]/i.test(txt);
+                var idRegex = /ID:\s*\d{4,}/i;
+                var secRegex = /(\d+)\s*(?:сек|sec)/i;
+
+                function isExcludedRow(txt) {
+                    var low = (txt || '').toLowerCase();
+                    return low.indexOf('установка приложений') !== -1 ||
+                           low.indexOf('package install') !== -1 ||
+                           low.indexOf('[задание]') !== -1 ||
+                           low.indexOf('уст. приложений') !== -1;
                 }
 
-                var allCandidates = document.querySelectorAll('tr, div, li');
-                var matchedRows = [];
-                for (var i = 0; i < allCandidates.length; i++) {
-                    var row = allCandidates[i];
-                    var rRect = row.getBoundingClientRect();
-                    if (rRect.width < 200 || rRect.height < 25 || rRect.height > 195) continue;
+                function isVisibleEl(el) {
+                    if (!el) return false;
+                    var r = el.getBoundingClientRect();
+                    if (r.width <= 0 || r.height <= 0) return false;
+                    var st = window.getComputedStyle(el);
+                    return st.display !== 'none' && st.visibility !== 'hidden' && parseFloat(st.opacity) !== 0;
+                }
 
-                    var st = window.getComputedStyle(row);
-                    if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity) === 0) continue;
-
-                    var rowText = (row.innerText || '').trim();
-                    if (!rowText || rowText.length > 600) continue;
-                    if (isExcludedTask(rowText)) continue;
-                    if (!idRegex.test(rowText)) continue;
-                    var secMatch = rowText.match(secRegex);
-                    if (!secMatch) continue;
-
-                    // Skip outer container wrappers that contain a smaller matching YouTube task row
-                    var hasChildMatch = false;
-                    var descendants = row.querySelectorAll('tr, div, li');
-                    for (var d = 0; d < descendants.length; d++) {
-                        var child = descendants[d];
-                        var cr = child.getBoundingClientRect();
-                        if (cr.width >= 200 && cr.height >= 25 && cr.height <= 195) {
-                            var ct = (child.innerText || '').trim();
-                            if (ct && !isExcludedTask(ct) && idRegex.test(ct) && secRegex.test(ct)) {
-                                hasChildMatch = true;
-                                break;
-                            }
+                // Step 1: Walk leaf/small elements matching /ID:\s*\d{4,}/i
+                var leafCandidates = document.querySelectorAll('span, div, td, p, a, font, b, strong');
+                var idNodes = [];
+                for (var i = 0; i < leafCandidates.length; i++) {
+                    var el = leafCandidates[i];
+                    var txt = (el.innerText || el.textContent || '').trim();
+                    if (!txt || txt.length > 100) continue;
+                    if (!idRegex.test(txt)) continue;
+                    // Prefer leaf/innermost element so we don't start on a wrapper
+                    var hasMatchingChild = false;
+                    var children = el.querySelectorAll('span, div, td, p, a, font, b, strong');
+                    for (var c = 0; c < children.length; c++) {
+                        var cTxt = (children[c].innerText || children[c].textContent || '').trim();
+                        if (cTxt && idRegex.test(cTxt)) {
+                            hasMatchingChild = true;
+                            break;
                         }
                     }
-                    if (hasChildMatch) continue;
-
-                    matchedRows.push({ el: row, rect: rRect, seconds: parseInt(secMatch[1], 10) });
+                    if (!hasMatchingChild && isVisibleEl(el)) {
+                        idNodes.push(el);
+                    }
                 }
 
-                if (matchedRows.length === 0) {
+                // Step 2: Walk up 1..5 levels from each ID: element to find smallest ancestor row (tr or div)
+                var rowEntries = [];
+                var seenRows = [];
+                for (var n = 0; n < idNodes.length; n++) {
+                    var idEl = idNodes[n];
+                    var bestAncestor = null;
+                    var bestArea = 1e12;
+                    var p = idEl.parentElement;
+                    for (var lvl = 1; lvl <= 5 && p; lvl++, p = p.parentElement) {
+                        var tag = (p.tagName || '').toUpperCase();
+                        if (tag !== 'TR' && tag !== 'DIV') continue;
+                        var pRect = p.getBoundingClientRect();
+                        if (pRect.height <= 20 || pRect.height >= 320 || pRect.width < 120) continue;
+                        if (!isVisibleEl(p)) continue;
+                        var pText = (p.innerText || '').trim();
+                        if (!pText || isExcludedRow(pText)) continue;
+                        if (!secRegex.test(pText)) continue;
+                        var area = pRect.width * pRect.height;
+                        if (area < bestArea) {
+                            bestArea = area;
+                            bestAncestor = p;
+                        }
+                    }
+                    if (bestAncestor && seenRows.indexOf(bestAncestor) === -1) {
+                        seenRows.push(bestAncestor);
+                        var secMatch = (bestAncestor.innerText || '').match(secRegex);
+                        var secs = secMatch ? parseInt(secMatch[1], 10) : 20;
+                        rowEntries.push({
+                            row: bestAncestor,
+                            idEl: idEl,
+                            seconds: (isNaN(secs) || secs <= 0) ? 20 : secs
+                        });
+                    }
+                }
+
+                // Filter out any outer container that accidentally wraps another matched row
+                var rows = [];
+                for (var rIdx = 0; rIdx < rowEntries.length; rIdx++) {
+                    var candidate = rowEntries[rIdx];
+                    var containsOther = false;
+                    for (var oIdx = 0; oIdx < rowEntries.length; oIdx++) {
+                        if (rIdx !== oIdx && candidate.row.contains(rowEntries[oIdx].row)) {
+                            containsOther = true;
+                            break;
+                        }
+                    }
+                    if (!containsOther) {
+                        rows.push(candidate);
+                    }
+                }
+
+                if (rows.length === 0) {
+                    var debugText = ((document.body ? document.body.innerText : '') || '').replace(/\s+/g, ' ').slice(0, 260);
                     if (href.indexOf('login') !== -1 || href.indexOf('auth') !== -1 || passVisible) {
-                        return JSON.stringify({ status: 'login', rowCount: 0, balance: balance });
+                        return JSON.stringify({
+                            status: 'login',
+                            found: false,
+                            rowCount: 0,
+                            balance: balance,
+                            debugUrl: window.location.href || '',
+                            debugText: debugText
+                        });
                     }
                     return JSON.stringify({
                         status: document.readyState === 'complete' ? 'empty' : 'loading',
+                        found: false,
                         rowCount: 0,
+                        readyState: document.readyState || '',
+                        balance: balance,
+                        debugUrl: window.location.href || '',
+                        debugText: debugText
+                    });
+                }
+
+                // Step 3: Locate the blue task title inside the first matched video row
+                var first = rows[0];
+                var firstRow = first.row;
+                var firstIdEl = first.idEl;
+                var rowRect = firstRow.getBoundingClientRect();
+                var idRect = firstIdEl.getBoundingClientRect();
+
+                function isBadTitleText(lText) {
+                    if (!lText) return true;
+                    if (/^ID:/i.test(lText) || /ID:\s*\d{4,}/i.test(lText)) return true;
+                    if (/^\[\d+\]$/.test(lText)) return true;
+                    if (/^(жалоб|скрыть|report|hide|new|vip|premium|\?|!|i|x)$/i.test(lText)) return true;
+                    if (/\d+\s*(?:сек|sec|руб)/i.test(lText) || /\+\d*\s*балл/i.test(lText)) return true;
+                    return false;
+                }
+
+                var clickables = firstRow.querySelectorAll('a, span[onclick], div[onclick], [onclick], .surf_ckick, [style*="cursor"]');
+                var bestLink = null;
+                var bestScore = -10000;
+
+                for (var k = 0; k < clickables.length; k++) {
+                    var lk = clickables[k];
+                    if (lk === firstIdEl || lk.contains(firstIdEl)) continue;
+                    var lr = lk.getBoundingClientRect();
+                    if (lr.width <= 4 || lr.height <= 4) continue;
+                    if (lr.width <= 22 && lr.height <= 22) continue; // Skip tiny right-side icon buttons
+                    if (!isVisibleEl(lk)) continue;
+
+                    var lText = (lk.innerText || '').trim();
+                    if (isBadTitleText(lText)) continue;
+
+                    var onclk = (lk.getAttribute('onclick') || '').toLowerCase();
+                    var lhref = (lk.getAttribute('href') || '').toLowerCase();
+                    if (onclk.indexOf('zhalob') !== -1 || onclk.indexOf('hide') !== -1 || lhref.indexOf('zhalob') !== -1) continue;
+
+                    var score = 0;
+                    if (lr.left < rowRect.left + rowRect.width * 0.70) score += 100;
+                    if (lr.top < idRect.top + 4) score += 50;
+                    if (lk.tagName === 'A' || lk.hasAttribute('onclick')) score += 20;
+                    if (lText.length >= 2) score += 10;
+                    if (score > bestScore) {
+                        bestScore = score;
+                        bestLink = lk;
+                    }
+                }
+
+                // Fallback: closest a / [onclick] near text above ID:
+                if (!bestLink) {
+                    var textEls = firstRow.querySelectorAll('span, div, p, a, b, strong, font');
+                    for (var t = 0; t < textEls.length; t++) {
+                        var te = textEls[t];
+                        if (te === firstIdEl || te.contains(firstIdEl)) continue;
+                        var tr = te.getBoundingClientRect();
+                        if (tr.width <= 22 && tr.height <= 22) continue;
+                        if (tr.left >= rowRect.left + rowRect.width * 0.70) continue;
+                        if (tr.top >= idRect.top + 4) continue;
+                        var tTxt = (te.innerText || '').trim();
+                        if (isBadTitleText(tTxt)) continue;
+                        var cand = te.closest('a, [onclick]') || te.querySelector('a, [onclick]') || te;
+                        bestLink = cand;
+                        break;
+                    }
+                }
+
+                if (bestLink) {
+                    var titleText = (bestLink.innerText || '').trim();
+                    try {
+                        bestLink.scrollIntoView({ block: 'center', behavior: 'instant' });
+                    } catch (scrollErr) {
+                        bestLink.scrollIntoView({ block: 'center' });
+                    }
+                    var rect = bestLink.getBoundingClientRect();
+                    var cx = rect.left + rect.width / 2.0;
+                    var cy = rect.top + rect.height / 2.0;
+                    bestLink.click();
+                    return JSON.stringify({
+                        status: 'clicked',
+                        found: true,
+                        rowCount: rows.length,
+                        seconds: first.seconds,
+                        title: titleText.substring(0, 80),
+                        x: cx,
+                        y: cy,
                         balance: balance
                     });
                 }
 
-                var first = matchedRows[0];
-                var firstRow = first.el;
-                var firstRect = first.rect;
-                var seconds = isNaN(first.seconds) || first.seconds <= 0 ? 20 : first.seconds;
-
-                // Pick clickable title link on the left/main column (allows numeric titles like '2221', '423')
-                var links = firstRow.querySelectorAll('a, span[onclick], div[onclick], [role="button"]');
-                var chosenLink = null;
-                for (var k = 0; k < links.length; k++) {
-                    var lk = links[k];
-                    var lr = lk.getBoundingClientRect();
-                    if (lr.width <= 4 || lr.height <= 4) continue;
-                    var lText = (lk.innerText || '').trim();
-                    var onclk = (lk.getAttribute('onclick') || '').toLowerCase();
-                    var lhref = (lk.getAttribute('href') || '').toLowerCase();
-                    if (!lText) continue;
-                    if (/^(жалоб|скрыть|report|hide|vip|premium|new|\?|!|x)$/i.test(lText)) continue;
-                    if (/^\[\d+\]$/.test(lText) || /\bID:\s*\d+/i.test(lText)) continue;
-                    if (/балл|бонус|руб\.?|сек\.?/i.test(lText) && lText.length < 28) continue;
-                    if (onclk.indexOf('zhalob') !== -1 || onclk.indexOf('hide') !== -1 || lhref.indexOf('zhalob') !== -1) continue;
-                    // Ignore tiny right-side counters/icons when left-side title links exist
-                    if (lr.left > firstRect.left + firstRect.width * 0.72 && chosenLink !== null) continue;
-                    chosenLink = lk;
-                    break;
-                }
-
-                // Fallback: if no dedicated link tag matched, click left-most text link
-                if (!chosenLink && links.length > 0) {
-                    for (var m = 0; m < links.length; m++) {
-                        var fb = links[m];
-                        var fr = fb.getBoundingClientRect();
-                        if (fr.width > 6 && fr.height > 6 && fr.left < firstRect.left + firstRect.width * 0.65) {
-                            chosenLink = fb;
-                            break;
-                        }
-                    }
-                }
-
-                if (chosenLink) {
-                    var title = (chosenLink.innerText || '').trim();
-                    chosenLink.scrollIntoView({ block: 'center', behavior: 'instant' });
-                    var tr = chosenLink.getBoundingClientRect();
-                    chosenLink.click();
-                    return JSON.stringify({
-                        status: 'clicked',
-                        rowCount: matchedRows.length,
-                        seconds: seconds,
-                        title: title.substring(0, 80),
-                        balance: balance,
-                        cx: tr.left + tr.width / 2.0,
-                        cy: tr.top + tr.height / 2.0
-                    });
-                }
-
+                var dbgText = ((document.body ? document.body.innerText : '') || '').replace(/\s+/g, ' ').slice(0, 260);
                 return JSON.stringify({
                     status: 'empty',
-                    rowCount: matchedRows.length,
-                    balance: balance
+                    found: false,
+                    rowCount: rows.length,
+                    balance: balance,
+                    debugUrl: window.location.href || '',
+                    debugText: dbgText
                 });
             } catch (err) {
-                return JSON.stringify({ status: 'error', message: String(err), rowCount: 0 });
+                return JSON.stringify({
+                    status: 'error',
+                    found: false,
+                    rowCount: 0,
+                    message: String(err),
+                    debugUrl: window.location.href || '',
+                    debugText: ''
+                });
+            }
+        })();
+    """
+
+    /**
+     * Checks whether the inline 'Кликните по кружочку...' / 'circle' verification box has appeared.
+     */
+    const val CHECK_CIRCLE_BOX_APPEARED_JS = """
+        (function() {
+            try {
+                var bodyTxt = (document.body ? document.body.innerText : '') || '';
+                if (/кружоч/i.test(bodyTxt) || /click\s+the\s+circle/i.test(bodyTxt)) {
+                    return JSON.stringify({ appeared: true });
+                }
+                return JSON.stringify({ appeared: false });
+            } catch (e) {
+                return JSON.stringify({ appeared: false });
             }
         })();
     """
@@ -261,45 +382,52 @@ object SeoFastJsScripts {
                 if (box.getBoundingClientRect().height < barRect.height + 24 && box.parentElement) {
                     box = box.parentElement;
                 }
-                var items = box.querySelectorAll('a, div, span, img, svg, canvas, button, input[type="button"], input[type="image"]');
-                var best = null;
-                var bestScore = -1;
 
-                for (var k = 0; k < items.length; k++) {
-                    var c = items[k];
-                    if (c === barEl || c.contains(barEl)) continue;
-                    var cr = c.getBoundingClientRect();
-                    if (cr.width < 12 || cr.width > 60 || cr.height < 12 || cr.height > 60) continue;
-                    if (Math.abs(cr.width - cr.height) > 12) continue;
-                    // Must sit horizontally within the verification box and below the magenta header
-                    if (cr.left < barRect.left - 12 || cr.right > barRect.right + 12) continue;
-                    if (cr.top < barRect.bottom - 6 || cr.bottom > barRect.bottom + 150) continue;
+                function findCircleCandidate(scopeRoot) {
+                    var items = scopeRoot.querySelectorAll('a, div, span, img, svg, canvas, button, input[type="button"], input[type="image"]');
+                    var candidate = null;
+                    var bestScore = -1;
+                    for (var k = 0; k < items.length; k++) {
+                        var c = items[k];
+                        if (c === barEl || c.contains(barEl)) continue;
+                        var cr = c.getBoundingClientRect();
+                        if (cr.width < 10 || cr.width > 64 || cr.height < 10 || cr.height > 64) continue;
+                        if (Math.abs(cr.width - cr.height) > 12) continue;
+                        if (cr.left < barRect.left - 20 || cr.right > barRect.right + 20) continue;
+                        if (cr.top < barRect.bottom - 6 || cr.bottom > barRect.bottom + 180) continue;
 
-                    var cst = window.getComputedStyle(c);
-                    if (cst.display === 'none' || cst.visibility === 'hidden' || parseFloat(cst.opacity) === 0) continue;
+                        var cst = window.getComputedStyle(c);
+                        if (cst.display === 'none' || cst.visibility === 'hidden' || parseFloat(cst.opacity) === 0) continue;
 
-                    var br = cst.borderRadius || '';
-                    var bgc = cst.backgroundColor || '';
-                    var tag = c.tagName.toLowerCase();
-                    var hasAction = c.hasAttribute('onclick') || c.hasAttribute('href') || tag === 'a' || tag === 'button' || cst.cursor === 'pointer';
+                        var br = cst.borderRadius || '';
+                        var bgc = cst.backgroundColor || '';
+                        var tag = c.tagName.toLowerCase();
+                        var hasAction = c.hasAttribute('onclick') || c.hasAttribute('href') || tag === 'a' || tag === 'button' || cst.cursor === 'pointer';
 
-                    var score = 0;
-                    if (br.indexOf('%') !== -1 || (parseFloat(br) >= cr.width * 0.35)) score += 3;
-                    if (tag === 'svg' || tag === 'img') score += 2;
-                    if (hasAction) score += 2;
-                    if (bgc.indexOf('rgb') !== -1 && bgc !== 'rgba(0, 0, 0, 0)') {
-                        score += 2;
-                        var cNums = bgc.match(/\d+/g);
-                        if (cNums && cNums.length >= 3) {
-                            var crCol = parseInt(cNums[0], 10), cgCol = parseInt(cNums[1], 10), cbCol = parseInt(cNums[2], 10);
-                            if (crCol > 100 && cbCol > 100 && cgCol < 110) score += 6; // Purple/magenta circle boost
+                        var score = 0;
+                        if (br.indexOf('%') !== -1 || (parseFloat(br) >= cr.width * 0.35)) score += 3;
+                        if (tag === 'svg' || tag === 'img' || tag === 'canvas') score += 2;
+                        if (hasAction) score += 2;
+                        if (bgc.indexOf('rgb') !== -1 && bgc !== 'rgba(0, 0, 0, 0)') {
+                            score += 2;
+                            var cNums = bgc.match(/\d+/g);
+                            if (cNums && cNums.length >= 3) {
+                                var crCol = parseInt(cNums[0], 10), cgCol = parseInt(cNums[1], 10), cbCol = parseInt(cNums[2], 10);
+                                if (crCol > 100 && cbCol > 100 && cgCol < 110) score += 6;
+                            }
+                        }
+
+                        if (score > bestScore) {
+                            bestScore = score;
+                            candidate = c;
                         }
                     }
+                    return candidate;
+                }
 
-                    if (score > bestScore) {
-                        bestScore = score;
-                        best = c;
-                    }
+                var best = findCircleCandidate(box);
+                if (!best) {
+                    best = findCircleCandidate(document);
                 }
 
                 if (!best) return JSON.stringify({ found: false });
@@ -423,6 +551,49 @@ object SeoFastJsScripts {
                 return JSON.stringify({ skipped: false });
             } catch (e) {
                 return JSON.stringify({ skipped: false });
+            }
+        })();
+    """
+
+    /**
+     * STATE 4 & 5 Top Bar Inspector (Tab 2 fru.blogspot.com):
+     * Reads the top bar (0px-130px) to tell whether:
+     * - needsPlay: 'Запустите видео' is still shown (video hasn't started counting down yet)
+     * - remainingSec: live countdown number in top-left badge
+     * - nextVideoReady: 'Смотреть следующее видео' bar is ready to click
+     * - errorShown: 'Ошибка запроса' appeared
+     */
+    const val CHECK_VIEWER_TOP_BAR_STATUS_JS = """
+        (function() {
+            try {
+                var bodyTxt = (document.body ? document.body.innerText : '') || '';
+                if (/Ошибка\s+запроса/i.test(bodyTxt)) {
+                    return JSON.stringify({ errorShown: true, needsPlay: false, nextVideoReady: false, remainingSec: -1 });
+                }
+                var topText = '';
+                var remainingSec = -1;
+                var els = document.querySelectorAll('a, button, div, span, b, strong');
+                for (var i = 0; i < els.length; i++) {
+                    var r = els[i].getBoundingClientRect();
+                    if (r.top < 0 || r.top > 130 || r.width <= 4 || r.height <= 4) continue;
+                    var t = (els[i].innerText || '').trim();
+                    if (!t || t.length > 160) continue;
+                    topText += ' ' + t;
+                    if (/^\d{1,3}$/.test(t) && r.left < 180) {
+                        var n = parseInt(t, 10);
+                        if (!isNaN(n)) remainingSec = n;
+                    }
+                }
+                var nextReady = /Смотреть\s+следующее\s+видео/i.test(topText) || /следующее\s+видео/i.test(topText) || /Подтвердить\s+просмотр/i.test(topText);
+                var needsPlay = /Запустите\s+видео/i.test(topText) || /Start\s+video/i.test(topText);
+                return JSON.stringify({
+                    errorShown: false,
+                    needsPlay: needsPlay,
+                    nextVideoReady: nextReady,
+                    remainingSec: remainingSec
+                });
+            } catch (e) {
+                return JSON.stringify({ errorShown: false, needsPlay: false, nextVideoReady: false, remainingSec: -1 });
             }
         })();
     """

@@ -341,7 +341,7 @@ class SeoFastYouTubeEngine(
             delay(800L)
         }
 
-        // Poll DOM every 500ms up to 7s (1..14) until readyState complete & YouTube rows render
+        // Poll DOM every 500ms up to 7s (1..14) until document.readyState === 'complete' & task rows render
         var clickResult = JSONObject()
         for (attempt in 1..14) {
             waitWhilePaused()
@@ -351,13 +351,13 @@ class SeoFastYouTubeEngine(
             if (json != null) {
                 clickResult = json
                 val st = json.optString("status")
-                if (st == "clicked" || st == "empty" || st == "login") break
+                if (st == "clicked" || (st == "login" && attempt >= 3)) break
             }
             delay(500L)
         }
 
         val rowCount = clickResult.optInt("rowCount", 0)
-        statsRepository.appendLog("[SF DOM] Found $rowCount YouTube video tasks")
+        statsRepository.appendLog("[SF DOM] Found $rowCount video rows")
 
         val balance = clickResult.optString("balance", "")
         if (balance.isNotBlank()) {
@@ -376,7 +376,10 @@ class SeoFastYouTubeEngine(
                 waitWhilePaused()
                 return
             }
-            "empty", "loading", "" -> {
+            "empty", "loading", "error", "" -> {
+                val dbgUrl = clickResult.optString("debugUrl", currentMainUrl)
+                val dbgText = clickResult.optString("debugText", "")
+                statsRepository.appendLog("[SF DEBUG] url=$dbgUrl | text=\"$dbgText\"")
                 _state.update { it.copy(phaseLabel = "COOLDOWN 45s") }
                 statsRepository.appendLog("[YT] 0 tasks available, waiting 45s...")
                 for (i in 1..45) {
@@ -395,6 +398,8 @@ class SeoFastYouTubeEngine(
         val bufferSeconds = statsRepository.getWatchBufferSeconds()
         val targetWatchSeconds = taskSeconds + bufferSeconds
         val title = clickResult.optString("title", "YouTube Task")
+        val titleClickX = clickResult.optDouble("x", 0.0).toFloat()
+        val titleClickY = clickResult.optDouble("y", 0.0).toFloat()
 
         _state.update {
             it.copy(
@@ -406,8 +411,21 @@ class SeoFastYouTubeEngine(
         }
         statsRepository.appendLog("[YT] Selected '$title' (${taskSeconds}s + ${bufferSeconds}s = ${targetWatchSeconds}s)")
 
-        // STATE 3: Rapid 120ms polling for moving purple circle ('Кликните по кружочку...') up to 6s
+        // Wait 500ms and check if 'кружоч' / 'circle' verification box appeared; if not, fire ONE native MotionEvent tap
         val seqBefore = webViewManager.ytViewerOpenedSeq.value
+        delay(500L)
+        if (!shouldKeepRunning()) return
+        if (webViewManager.ytViewerOpenedSeq.value == seqBefore && titleClickX > 0f && titleClickY > 0f) {
+            val boxCheckRaw = webViewManager.evalJs(WebTab.YT_MAIN, SeoFastJsScripts.CHECK_CIRCLE_BOX_APPEARED_JS)
+            val boxAppeared = runCatching { JSONObject(boxCheckRaw).optBoolean("appeared", false) }.getOrDefault(false)
+            if (!boxAppeared) {
+                statsRepository.appendLog("[YT] Circle box not shown after JS click; firing native tap at ($titleClickX, $titleClickY)")
+                webViewManager.nativeTap(WebTab.YT_MAIN, titleClickX, titleClickY)
+                delay(300L)
+            }
+        }
+
+        // STATE 3: Rapid 120ms polling for moving purple circle ('Кликните по кружочку...') up to 6s
         var circleDetected = false
         for (poll in 1..50) {
             waitWhilePaused()
@@ -424,10 +442,10 @@ class SeoFastYouTubeEngine(
             if (cJson?.optBoolean("found", false) == true) {
                 circleDetected = true
                 statsRepository.appendLog("[YT] Purple circle clicked synchronously!")
-                // Wait 350ms for Tab 2 window to open before native MotionEvent tap fallback
+                // Wait 250ms for Tab 2 window to open before native MotionEvent tap fallback
                 var opened = false
-                for (w in 1..4) {
-                    delay(90L)
+                for (w in 1..3) {
+                    delay(85L)
                     if (webViewManager.ytViewerOpenedSeq.value > seqBefore) {
                         opened = true
                         break
@@ -451,7 +469,7 @@ class SeoFastYouTubeEngine(
                             }
                         }
                         for (w in 1..4) {
-                            delay(90L)
+                            delay(85L)
                             if (webViewManager.ytViewerOpenedSeq.value > seqBefore) break
                         }
                     }
@@ -489,31 +507,36 @@ class SeoFastYouTubeEngine(
             }
             delay(1_200L)
 
-            var playTapped = false
-            for (attempt in 1..3) {
-                waitWhilePaused()
-                if (!shouldKeepRunning()) return
+            suspend fun tryTapPlayInViewer(): Boolean {
                 val playRaw = webViewManager.evalJs(WebTab.YT_VIEWER, SeoFastJsScripts.PLAY_VIDEO_OR_LOCATE_IFRAME_JS)
                 val playJson = runCatching { JSONObject(playRaw) }.getOrNull()
                 val pStatus = playJson?.optString("status").orEmpty()
                 if (pStatus == "playing" || pStatus == "played_video") {
                     statsRepository.appendLog("[Viewer] Video playback active ($pStatus).")
-                    break
-                } else if (pStatus == "tap_iframe" && !playTapped) {
-                    val cx = playJson!!.optDouble("cx", 0.0).toFloat()
-                    val cy = playJson.optDouble("cy", 0.0).toFloat()
+                    return true
+                } else if (pStatus == "tap_iframe") {
+                    val cx = (playJson?.optDouble("cx", 0.0) ?: 0.0).toFloat()
+                    val cy = (playJson?.optDouble("cy", 0.0) ?: 0.0).toFloat()
                     if (cx > 0f && cy > 0f) {
                         webViewManager.nativeTap(WebTab.YT_VIEWER, cx, cy)
-                        playTapped = true
-                        statsRepository.appendLog("[Viewer] Native tapped cross-origin player iframe.")
-                        break
+                        statsRepository.appendLog("[Viewer] Native tapped YouTube player ($cx, $cy).")
+                        return true
                     }
                 }
+                return false
+            }
+
+            for (attempt in 1..3) {
+                waitWhilePaused()
+                if (!shouldKeepRunning()) return
+                if (tryTapPlayInViewer()) break
                 delay(800L)
             }
 
-            // 1-second Kotlin Coroutine ticker up to targetWatchSeconds + 1-second Ad Skipper
+            // 1-second Kotlin Coroutine ticker + 1s Ad Skipper + verify top bar countdown actually started
             var elapsed = 0
+            var playRetryCount = 0
+            var topNextReady = false
             while (elapsed < targetWatchSeconds && shouldKeepRunning()) {
                 waitWhilePaused()
                 if (!shouldKeepRunning()) return
@@ -534,32 +557,83 @@ class SeoFastYouTubeEngine(
                     }
                     statsRepository.appendLog("[Viewer] Skipped YouTube ad!")
                 }
+
+                // Every 3s check Tab 2 top bar ('Запустите видео' vs countdown vs 'Смотреть следующее видео' vs 'Ошибка запроса')
+                if (elapsed % 3 == 0) {
+                    val topRaw = webViewManager.evalJs(WebTab.YT_VIEWER, SeoFastJsScripts.CHECK_VIEWER_TOP_BAR_STATUS_JS)
+                    val topJson = runCatching { JSONObject(topRaw) }.getOrNull()
+                    if (topJson != null) {
+                        if (topJson.optBoolean("errorShown", false)) {
+                            requestError = true
+                            statsRepository.appendLog("[Viewer] Top bar showed 'Ошибка запроса'; returning cleanly.")
+                            break
+                        }
+                        if (topJson.optBoolean("nextVideoReady", false)) {
+                            topNextReady = true
+                            break
+                        }
+                        if (topJson.optBoolean("needsPlay", false) && playRetryCount < 3) {
+                            playRetryCount++
+                            statsRepository.appendLog("[Viewer] Still shows 'Запустите видео'; re-tapping play (#$playRetryCount)")
+                            tryTapPlayInViewer()
+                        }
+                    }
+                }
             }
 
             if (!shouldKeepRunning()) return
 
-            // STATE 5: Click Top Verification Bar ('Смотреть следующее видео') ONCE ONLY
-            _state.update { it.copy(phaseLabel = "CONFIRMING") }
-            for (waitStep in 1..20) {
-                waitWhilePaused()
-                if (!shouldKeepRunning()) return
-                val confRaw = webViewManager.evalJs(WebTab.YT_VIEWER, SeoFastJsScripts.CLICK_TOP_NEXT_VIDEO_BAR_JS)
-                val confJson = runCatching { JSONObject(confRaw) }.getOrNull()
-                if (confJson?.optBoolean("errorShown", false) == true) {
-                    requestError = true
-                    statsRepository.appendLog("[Viewer] Top bar showed 'Ошибка запроса'; returning cleanly.")
-                    break
+            // If top-left countdown is still > 0, wait up to 15s for it to finish before State 5
+            if (!requestError && !topNextReady) {
+                for (extra in 1..30) {
+                    waitWhilePaused()
+                    if (!shouldKeepRunning()) return
+                    val topRaw = webViewManager.evalJs(WebTab.YT_VIEWER, SeoFastJsScripts.CHECK_VIEWER_TOP_BAR_STATUS_JS)
+                    val topJson = runCatching { JSONObject(topRaw) }.getOrNull()
+                    if (topJson?.optBoolean("errorShown", false) == true) {
+                        requestError = true
+                        statsRepository.appendLog("[Viewer] Top bar showed 'Ошибка запроса'; returning cleanly.")
+                        break
+                    }
+                    if (topJson?.optBoolean("nextVideoReady", false) == true) {
+                        break
+                    }
+                    val rem = topJson?.optInt("remainingSec", -1) ?: -1
+                    if (rem <= 0) break
+                    delay(500L)
                 }
-                if (confJson?.optBoolean("clicked", false) == true) {
-                    confirmed = true
-                    statsRepository.appendLog("[Viewer] Clicked 'Смотреть следующее видео' ONCE.")
-                    break
-                }
-                delay(500L)
             }
 
-            if (confirmed && !requestError) {
-                delay(1_800L)
+            if (!requestError) {
+                // STATE 5: Click Top Verification Bar ('Смотреть следующее видео') ONCE ONLY
+                _state.update { it.copy(phaseLabel = "CONFIRMING") }
+                for (waitStep in 1..20) {
+                    waitWhilePaused()
+                    if (!shouldKeepRunning()) return
+                    val confRaw = webViewManager.evalJs(WebTab.YT_VIEWER, SeoFastJsScripts.CLICK_TOP_NEXT_VIDEO_BAR_JS)
+                    val confJson = runCatching { JSONObject(confRaw) }.getOrNull()
+                    if (confJson?.optBoolean("errorShown", false) == true) {
+                        requestError = true
+                        statsRepository.appendLog("[Viewer] Top bar showed 'Ошибка запроса'; returning cleanly.")
+                        break
+                    }
+                    if (confJson?.optBoolean("clicked", false) == true) {
+                        confirmed = true
+                        statsRepository.appendLog("[Viewer] Clicked 'Смотреть следующее видео' ONCE.")
+                        break
+                    }
+                    delay(500L)
+                }
+
+                if (confirmed) {
+                    delay(1_800L)
+                    val postRaw = webViewManager.evalJs(WebTab.YT_VIEWER, SeoFastJsScripts.CHECK_VIEWER_TOP_BAR_STATUS_JS)
+                    val postErr = runCatching { JSONObject(postRaw).optBoolean("errorShown", false) }.getOrDefault(false)
+                    if (postErr) {
+                        requestError = true
+                        statsRepository.appendLog("[Viewer] 'Ошибка запроса' appeared after confirmation; skipping credit.")
+                    }
+                }
             }
         } finally {
             webViewManager.selectTab(WebTab.YT_MAIN)
@@ -574,7 +648,7 @@ class SeoFastYouTubeEngine(
             statsRepository.appendLog("[YT] Task credited! Refreshing seo-fast.ru/work_youtube...")
         } else {
             statsRepository.updateScrapedBalance(afterRaw.ifBlank { null })
-            statsRepository.appendLog("[YT] Task not confirmed; refreshing seo-fast.ru/work_youtube...")
+            statsRepository.appendLog("[YT] Returning & refreshing seo-fast.ru/work_youtube...")
         }
 
         webViewManager.reload(WebTab.YT_MAIN, clearCacheFirst = false)
